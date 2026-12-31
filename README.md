@@ -2,7 +2,7 @@
 
 # Ink by [Cleanseal](https://cleanseal.in)
 
-Hold a shortcut, speak, and release. Ink types at your cursor. The waveform shows the last 600 ms of your voice. Your audio stays on your computer.
+Hold a shortcut, speak, and release. Ink types at your cursor. A thin straight bar grows as you speak. A thicker bar means hands-free. Your audio stays on your computer.
 
 ## Install Ink
 
@@ -11,18 +11,28 @@ Copy one command into your terminal. It detects your CPU, verifies the downloads
 **macOS** (Apple Silicon or Intel) **or Linux** (X11, x86-64 or ARM64) · Terminal
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/927b2e815eb66223e9d263e545bb5cdad141b038/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.4/install.sh | sh
 ```
 
 **Windows 10 or 11** (x64) · PowerShell
 
 ```powershell
-irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.2/install.ps1 | iex
+irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.4/install.ps1 | iex
 ```
 
-[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.3) · [Build from source](INSTALL.md)
+[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.4) · [Build from source](INSTALL.md)
 
 **Developer preview.** The binaries are not publisher-signed or notarized. Linux requires an Xorg session and PulseAudio or PipeWire-Pulse. On Debian/Ubuntu the installer may ask for permission to install missing libraries. The full speech-to-editor test used Linux X11; Mac and Windows still need hands-on hardware testing.
+
+## Welcome to Ink
+
+Choose English or Hindi once. The animated setup walks you through microphone access, your desktop shortcut and a first dictation. Already installed? Click the Mac menu bar microphone or right-click the Windows/Linux tray icon for **Setup** or **Quit Ink**. On X11 without a tray, right-click the edge bar.
+
+<details><summary>See the four setup screens on Mac</summary>
+
+![Mac welcome, language choice, permissions and shortcuts](docs/setup.png)
+
+</details>
 
 ## Coming soon: Hinglish in one sentence
 
@@ -43,7 +53,7 @@ For teams handling private conversations, the goal is local processing on ordina
 
 ## First dictation
 
-Choose **English or Hindi** once, allow microphone access and click into a text field. On Mac, enable Ink under **Privacy & Security → Accessibility**. Look for a faint vertical line on the right edge near the bottom. Drag it to another corner, click it, or hold Fn. It brightens into a flowing orange waveform while recording. Ink temporarily disables the macOS Globe action while its shortcut is active and restores it on quit. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)
+Choose **English or Hindi** once, allow microphone access and click into a text field. On Mac, enable Ink under **Privacy & Security → Accessibility**. Look for a faint vertical line on the right edge near the bottom. Drag it to another corner, click it, or hold Fn. The bar stays straight and orange while listening, including during pauses. Ink temporarily disables the macOS Globe action while its shortcut is active and restores it on quit. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)
 
 | Desktop | Hold to talk | Hands-free |
 | --- | --- | --- |
@@ -53,21 +63,13 @@ Choose **English or Hindi** once, allow microphone access and click into a text 
 
 **Mac:** If no text field is available, Ink copies the full transcript and shows a temporary preview. Paste with ⌘V.
 
-For hands-free, let go and speak. Press the hold shortcut again to finish. You can also click the button to start and stop. **Esc** discards the recording. Right-click the idle button to quit.
+For hands-free, let go and speak. Press the hold shortcut again to finish. You can also click the button to start and stop. **Esc** discards the recording. Choose **Quit Ink** from the menu bar or tray.
 
-<details>
-<summary>Watch a real dictation on Linux</summary>
-
-![Ink’s 15 bars scroll with the speaker’s voice, then the sentence appears in the text field.](docs/demo.gif)
-
-Actual X11 button and text field, cropped onto a title card. Synthetic speech through a virtual microphone.
-</details>
-
-## What’s in the button?
+## How Ink works
 
 - **One local recognizer.** [Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) listens in the language you choose. No mid-sentence language switching, model browser or cloud fallback.
 - **Text without a rewrite.** The recognizer supplies punctuation. Ink doesn’t send your words to another model to polish them, remove hesitations or infer corrections.
-- **No account or history.** There’s no tray, settings window, analytics or recording archive. [How clipboard access works](docs/privacy-and-safety.md).
+- **No account or history.** There’s no analytics service or recording archive. [How clipboard access works](docs/privacy-and-safety.md).
 
 ## How fast is it?
 
