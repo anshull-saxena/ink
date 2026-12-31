@@ -1,0 +1,18 @@
+# First run
+
+1. Start Ink beside the `Setup` folder. Choose **English** or **हिन्दी**. The recognizer accepts one language per session; selecting English does not enable English/Hindi switching. This is the only language prompt.
+2. Grant microphone access. On Mac also grant Accessibility, set the Globe key action to “Do Nothing” if it opens the emoji picker, then reopen Ink.
+3. Focus a blank text document. Click the small microphone at the bottom of the screen, say “I’ll call you tomorrow”, then click it again. Keep the editor focused while the dots show.
+4. Try holding [your shortcut](../README.md#try-it) instead. The orange bar responds to audio. Release to finish. Esc cancels. Right-click the idle button to quit.
+
+If nothing appears, check the default input and use an ordinary, non-elevated text editor. Desktop shortcuts may conflict. On X11 copy some plain text first if Ink says “Paste unavailable”; rich clipboard formats can prevent insertion. Avoid password fields.
+
+## Remove Ink
+
+Quit, delete your local build, and remove the following installed file. To repeat setup instead, keep the original `Setup` directory beside the executable and relaunch after removing this file.
+
+| Platform | Installed file |
+| --- | --- |
+| macOS | `~/Library/Application Support/in.cleanseal.ink/speech.tzf` |
+| Windows | `%LOCALAPPDATA%\Cleanseal Ink\speech.tzf` |
+| Linux | `$XDG_DATA_HOME/in.cleanseal.ink/speech.tzf` (usually `~/.local/share/in.cleanseal.ink/speech.tzf`) |

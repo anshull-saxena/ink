@@ -1,0 +1,2 @@
+Streaming subset of https://github.com/dkaraush/tinyasr at c2e03f26442ab2e4b9e14c3919a85eede2f86d84, Apache-2.0 (see LICENSE). Ink changes Cargo.toml, lib.rs and session.rs. Only the TZF recognizer is loaded. A frame energy threshold with hysteresis supplies pause hints, not a second model. It never drops samples from the input stream. No Silero, LID, file transcription, paragraph model or upstream C API.
+Ink also fixes a transient unsigned subtraction underflow in kernels.rs (ARM MMLA column splitting).

@@ -1,0 +1,408 @@
+// Ink for X11. All UI, focus and keyboard work stays on the GTK thread.
+#include "../ink.h"
+#include <X11/XKBlib.h>
+#include <X11/extensions/XInput2.h>
+#include <X11/extensions/XTest.h>
+#include <gdk/gdkx.h>
+#include <gtk/gtk.h>
+#include <math.h>
+#include <pulse/simple.h>
+#include <unistd.h>
+
+static GtkWidget *panel;
+static Display *display;
+static Window target;
+static int xi;
+static int active, finishing, stop, level;
+static guint timeout;
+static const char *message;
+static bool canceled, failed;
+static char *text;
+
+static bool setup(void) {
+  const char *langs[] = {"en", "hi"};
+  const char *hash[] = {
+      "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
+      "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"};
+  g_autofree char *folder =
+      g_build_filename(g_get_user_data_dir(), "in.cleanseal.ink", NULL);
+  g_autofree char *file = g_build_filename(folder, "speech.tzf", NULL);
+  int choice = -1;
+  g_autofree char *source = NULL;
+  if (!g_file_test(file, G_FILE_TEST_EXISTS)) {
+    GtkWidget *dialog = gtk_message_dialog_new(
+        NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+        "Which language will you dictate in?");
+    gtk_window_set_title(GTK_WINDOW(dialog), "Ink by Cleanseal");
+    gtk_message_dialog_format_secondary_text(
+        GTK_MESSAGE_DIALOG(dialog), "Choose once. Ink works offline and can’t "
+                                    "switch languages mid-sentence.");
+    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "English", 0, "हिन्दी (Hindi)", 1,
+                           NULL);
+    choice = gtk_dialog_run(GTK_DIALOG(dialog));
+    gtk_widget_destroy(dialog);
+    if (choice < 0)
+      exit(0);
+    g_autofree char *binary = g_file_read_link("/proc/self/exe", NULL);
+    if (!binary || g_mkdir_with_parents(folder, 0700))
+      return false;
+    g_autofree char *dir = g_path_get_dirname(binary);
+    source = g_build_filename(dir, "Setup", choice ? "hi.tzf" : "en.tzf", NULL);
+  }
+  g_autoptr(GMappedFile) mapped =
+      g_mapped_file_new(source ? source : file, FALSE, NULL);
+  if (!mapped)
+    return false;
+  size_t size = g_mapped_file_get_length(mapped);
+  const char *data = g_mapped_file_get_contents(mapped);
+  g_autofree char *digest = g_compute_checksum_for_data(
+      G_CHECKSUM_SHA256, (const guchar *)data, size);
+  int lang = !strcmp(digest, hash[0]) ? 0 : !strcmp(digest, hash[1]) ? 1 : -1;
+  if (lang < 0 || (source && (choice != lang ||
+                              !g_file_set_contents_full(
+                                  file, data, size,
+                                  G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL))))
+    return false;
+  g_clear_pointer(&mapped, g_mapped_file_unref);
+  return ink_load(file, langs[lang]);
+}
+static void redraw(void) {
+  int w = message ? MAX(154, (int)strlen(message) * 8 + 24) : 72;
+  GdkMonitor *mon = gdk_display_get_primary_monitor(gdk_display_get_default());
+  if (!mon)
+    mon = gdk_display_get_monitor(gdk_display_get_default(), 0);
+  GdkRectangle r;
+  gdk_monitor_get_workarea(mon, &r);
+  gtk_window_resize(GTK_WINDOW(panel), w, 44);
+  gtk_window_move(GTK_WINDOW(panel), r.x + (r.width - w) / 2,
+                  r.y + r.height - 68);
+  gtk_widget_queue_draw(panel);
+}
+static gboolean clear_message(gpointer arg) {
+  timeout = 0;
+  message = NULL;
+  redraw();
+  return G_SOURCE_REMOVE;
+}
+static void show(const char *s) {
+  if (timeout)
+    g_source_remove(timeout);
+  message = s;
+  timeout = s ? g_timeout_add(2300, clear_message, NULL) : 0;
+  redraw();
+}
+static void bar(cairo_t *c, double x, double y, double h, double w) {
+  cairo_set_line_width(c, w);
+  cairo_move_to(c, x, y - (h - w) / 2);
+  cairo_line_to(c, x, y + (h - w) / 2);
+  cairo_stroke(c);
+}
+static gboolean draw(GtkWidget *widget, cairo_t *c, gpointer arg) {
+  double w = gtk_widget_get_allocated_width(widget);
+  cairo_set_operator(c, CAIRO_OPERATOR_SOURCE);
+  cairo_set_source_rgba(c, 0, 0, 0, 0);
+  cairo_paint(c);
+  cairo_set_source_rgb(c, 11. / 255, 12. / 255, 14. / 255);
+  cairo_arc(c, 7, 7, 7, M_PI, 1.5 * M_PI);
+  cairo_arc(c, w - 7, 7, 7, 1.5 * M_PI, 2 * M_PI);
+  cairo_arc(c, w - 7, 37, 7, 0, M_PI / 2);
+  cairo_arc(c, 7, 37, 7, M_PI / 2, M_PI);
+  cairo_fill(c);
+  cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND);
+  cairo_set_source_rgb(c, 1, 1, 1);
+  if (message) {
+    cairo_move_to(c, 12, 26);
+    cairo_select_font_face(c, "monospace", 0, 0);
+    cairo_set_font_size(c, 12);
+    cairo_show_text(c, message);
+  } else if (finishing) {
+    for (int i = -1; i <= 1; i++)
+      bar(c, 36 + 8 * i, 22, 4.01, 4);
+  } else if (active) {
+    double h[] = {8, 16, 26, 14, 9};
+    for (int i = 0; i < 5; i++) {
+      if (i == 2)
+        cairo_set_source_rgb(c, 1, 75. / 255, 19. / 255);
+      else
+        cairo_set_source_rgb(c, 1, 1, 1);
+      bar(c, 22 + 7 * i, i == 2 ? 19 : 23,
+          5 + (h[i] - 5) * (.2 + .008 * g_atomic_int_get(&level)), 4.5);
+    }
+  } else {
+    bar(c, 36, 19, 15, 8);
+    cairo_set_line_width(c, 2);
+    cairo_arc(c, 36, 21, 7, 0, M_PI);
+    cairo_stroke(c);
+    bar(c, 36, 30, 6, 2);
+  }
+  return TRUE;
+}
+static Window focused(void) {
+  Window w;
+  int revert;
+  XGetInputFocus(display, &w, &revert);
+  return w;
+}
+static unsigned modifiers(void) {
+  Window a, b;
+  int x, y, z, t;
+  unsigned state = 0;
+  XQueryPointer(display, DefaultRootWindow(display), &a, &b, &x, &y, &z, &t,
+                &state);
+  return state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
+}
+// Preserve plain text. Never flatten a rich or image clipboard to plain text.
+static char *previous;
+static int token;
+static guint restore_timer;
+static void supply(GtkClipboard *cb, GtkSelectionData *data, guint info,
+                   gpointer text) {
+  gtk_selection_data_set_text(data, text, -1);
+}
+static void lost(GtkClipboard *cb, gpointer data) {
+  g_free(data);
+  token = 0;
+  g_clear_pointer(&previous, g_free);
+  if (restore_timer) {
+    g_source_remove(restore_timer);
+    restore_timer = 0;
+  }
+}
+static gboolean restore(gpointer unused) {
+  restore_timer = 0;
+  if (!token)
+    return G_SOURCE_REMOVE;
+  GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+  char *copy = g_steal_pointer(&previous);
+  if (copy) {
+    gtk_clipboard_set_text(cb, copy, -1);
+    g_free(copy);
+  } else
+    gtk_clipboard_clear(cb);
+  return G_SOURCE_REMOVE;
+}
+static bool paste(void) {
+  GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
+  if (token)
+    return false;
+  GdkAtom *formats = NULL;
+  int n = 0;
+  gtk_clipboard_wait_for_targets(cb, &formats, &n);
+  bool rich = false;
+  for (int i = 0; i < n; i++) {
+    g_autofree char *fmt = gdk_atom_name(formats[i]);
+    if (g_str_has_prefix(fmt, "image/") || g_str_has_prefix(fmt, "text/html") ||
+        strstr(fmt, "rtf") || strstr(fmt, "uri-list"))
+      rich = true;
+  }
+  g_free(formats);
+  if (rich)
+    return false;
+  previous = gtk_clipboard_wait_for_text(cb);
+  if ((!previous && n) || canceled || focused() != target || modifiers()) {
+    g_clear_pointer(&previous, g_free);
+    return false;
+  }
+  GtkTargetEntry types[] = {{"UTF8_STRING", 0, 0},
+                            {"text/plain;charset=utf-8", 0, 0},
+                            {"text/plain", 0, 0},
+                            {"STRING", 0, 0},
+                            {"TEXT", 0, 0}};
+  char *transcript = g_strdup(text);
+  if (!gtk_clipboard_set_with_data(cb, types, G_N_ELEMENTS(types), supply, lost,
+                                   transcript)) {
+    g_free(transcript);
+    g_clear_pointer(&previous, g_free);
+    return false;
+  }
+  token = 1;
+  restore_timer = g_timeout_add(650, restore, NULL);
+  KeyCode ctrl = XKeysymToKeycode(display, XK_Control_L),
+          v = XKeysymToKeycode(display, XK_v);
+  if (!ctrl || !v || focused() != target)
+    return false;
+  XTestFakeKeyEvent(display, ctrl, True, 0);
+  XTestFakeKeyEvent(display, v, True, 0);
+  XTestFakeKeyEvent(display, v, False, 0);
+  XTestFakeKeyEvent(display, ctrl, False, 0);
+  XFlush(display);
+  return true;
+}
+static gboolean insert(gpointer arg) {
+  static int waits;
+  if (!canceled && modifiers() && ++waits < 75)
+    return G_SOURCE_CONTINUE;
+  waits = 0;
+  const char *error = NULL;
+  if (!canceled) {
+    if (failed)
+      error = "Audio interrupted";
+    else if (!text || !*text)
+      error = "No speech heard";
+    else if (focused() != target)
+      error = "Focus changed";
+    else if (modifiers())
+      error = "Release keys";
+    else if (!paste())
+      error = "Paste unavailable";
+  }
+  ink_free(text);
+  text = NULL;
+  active = finishing = 0;
+  ink_event(INK_RESET);
+  show(error);
+  return G_SOURCE_REMOVE;
+}
+static gboolean complete(gpointer arg) {
+  finishing = 1;
+  redraw();
+  g_timeout_add(10, insert, NULL);
+  return G_SOURCE_REMOVE;
+}
+static gboolean meter(gpointer arg) {
+  if (active)
+    gtk_widget_queue_draw(panel);
+  return G_SOURCE_REMOVE;
+}
+static gpointer capture(gpointer unused) {
+  pa_sample_spec spec = {PA_SAMPLE_FLOAT32NE, 16000, 1};
+  pa_buffer_attr attr = {.maxlength = (uint32_t)-1, .fragsize = 1280};
+  pa_simple *mic = pa_simple_new(NULL, "Ink", PA_STREAM_RECORD, NULL,
+                                 "Dictation", &spec, NULL, &attr, NULL);
+  void *session = mic ? ink_start() : NULL;
+  bool bad = !session;
+  int frames = 0;
+  float pcm[320];
+  while (!bad && !g_atomic_int_get(&stop)) {
+    if (pa_simple_read(mic, pcm, sizeof pcm, NULL) < 0) {
+      bad = true;
+      break;
+    }
+    ink_push(session, pcm, 320);
+    if (++frames % 3 == 0) {
+      float energy = 0;
+      for (int i = 0; i < 320; i++)
+        energy += pcm[i] * pcm[i];
+      g_atomic_int_set(&level, (int)fmin(100, 1200 * sqrt(energy / 320)));
+      g_idle_add(meter, NULL);
+    }
+  }
+  if (mic)
+    pa_simple_free(mic);
+  failed = bad;
+  text = ink_stop(session, bad || g_atomic_int_get(&stop) == 2);
+  g_idle_add(complete, NULL);
+  return NULL;
+}
+static void input(int e) {
+  if (finishing && e != INK_ESCAPE)
+    return;
+  if (e == INK_ESCAPE && active) {
+    canceled = true;
+    finishing = 1;
+    g_atomic_int_set(&stop, 2);
+    redraw();
+    return;
+  }
+  if (e == INK_ESCAPE)
+    return;
+  switch (ink_event(e)) {
+  case INK_START:
+    target = focused();
+    if (target <= PointerRoot) {
+      ink_event(INK_RESET);
+      show("Focus a text field");
+      return;
+    }
+    canceled = false;
+    active = 1;
+    g_atomic_int_set(&stop, 0);
+    g_atomic_int_set(&level, 0);
+    show(NULL);
+    g_thread_unref(g_thread_new("dictate", capture, NULL));
+    break;
+  case INK_FINISH:
+    finishing = 1;
+    g_atomic_int_set(&stop, 1);
+    redraw();
+    break;
+  }
+}
+static gboolean click(GtkWidget *widget, GdkEventButton *ev, gpointer arg) {
+  if (ev->button == 3 && !active && !token)
+    gtk_main_quit();
+  else if (ev->button == 1)
+    input(INK_CLICK);
+  return TRUE;
+}
+// Raw modifier events work without stealing ordinary Ctrl/Super shortcuts.
+static GdkFilterReturn keys(GdkXEvent *native, GdkEvent *event, gpointer arg) {
+  static bool ctrl, super, space;
+  XEvent *x = native;
+  if (x->type != GenericEvent || x->xcookie.extension != xi || !x->xcookie.data)
+    return GDK_FILTER_CONTINUE;
+  int type = x->xcookie.evtype;
+  if (type != XI_RawKeyPress && type != XI_RawKeyRelease)
+    return GDK_FILTER_CONTINUE;
+  XIRawEvent *raw = x->xcookie.data;
+  if (raw->flags & XIKeyRepeat)
+    return GDK_FILTER_CONTINUE;
+  KeySym sym = XkbKeycodeToKeysym(display, raw->detail, 0, 0);
+  bool down = type == XI_RawKeyPress, was = ctrl && super;
+  if (sym == XK_Control_L || sym == XK_Control_R)
+    ctrl = down;
+  else if (sym == XK_Super_L || sym == XK_Super_R)
+    super = down;
+  else if (sym == XK_space) {
+    if (down && !space && was)
+      input(INK_HANDS_FREE);
+    space = down;
+  } else if (sym == XK_Escape && down)
+    input(INK_ESCAPE);
+  else if (down && was)
+    input(INK_ESCAPE);
+  if (was != (ctrl && super))
+    input(was ? INK_UP : INK_DOWN);
+  return GDK_FILTER_CONTINUE;
+}
+int main(int argc, char **argv) {
+  gdk_set_allowed_backends("x11");
+  gtk_init(&argc, &argv);
+  if (!setup()) {
+    g_printerr(
+        "Ink: missing or damaged language pack. Keep Setup beside ink.\n");
+    return 1;
+  }
+  display = GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
+  int first, error, major = 2, minor = 0;
+  if (!XQueryExtension(display, "XInputExtension", &xi, &first, &error) ||
+      !XTestQueryExtension(display, &first, &error, &major, &minor))
+    return 1;
+  unsigned char bits[XIMaskLen(XI_RawKeyRelease)] = {0};
+  XISetMask(bits, XI_RawKeyPress);
+  XISetMask(bits, XI_RawKeyRelease);
+  XIEventMask mask = {XIAllMasterDevices, sizeof bits, bits};
+  XISelectEvents(display, DefaultRootWindow(display), &mask, 1);
+  gdk_window_add_filter(NULL, keys, NULL);
+  panel = gtk_window_new(GTK_WINDOW_TOPLEVEL);
+  GtkWindow *win = GTK_WINDOW(panel);
+  gtk_window_set_title(win, "Ink");
+  gtk_window_set_accept_focus(win, FALSE);
+  gtk_window_set_focus_on_map(win, FALSE);
+  gtk_window_set_decorated(win, FALSE);
+  gtk_window_set_keep_above(win, TRUE);
+  gtk_window_set_skip_taskbar_hint(win, TRUE);
+  gtk_window_set_skip_pager_hint(win, TRUE);
+  gtk_window_stick(win);
+  gtk_widget_set_app_paintable(panel, TRUE);
+  GdkVisual *v = gdk_screen_get_rgba_visual(gtk_widget_get_screen(panel));
+  if (v)
+    gtk_widget_set_visual(panel, v);
+  gtk_widget_add_events(panel, GDK_BUTTON_PRESS_MASK);
+  g_signal_connect(panel, "button-press-event", G_CALLBACK(click), NULL);
+  g_signal_connect(panel, "draw", G_CALLBACK(draw), NULL);
+  redraw();
+  gtk_widget_show_all(panel);
+  gtk_main();
+  return 0;
+}
