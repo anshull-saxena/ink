@@ -12,7 +12,7 @@ final class Speech {
   private var resampler: AVAudioConverter?
   private var recording: UnsafeMutableRawPointer?
   private let output = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
-  var meter: ((UInt64) -> Void)?
+  var meter: ((UInt8) -> Void)?
   var failed: (() -> Void)?
   func start() throws {
     let input = engine.inputNode
@@ -78,8 +78,8 @@ final class Speech {
       }
       let n = Int(buffer.frameLength)
       guard n > 0, let pcm = buffer.floatChannelData?[0] else { return }
-      let history = ink_wave(recording, pcm, UInt(n))
-      if history != UInt64.max { DispatchQueue.main.async { self.meter?(history) } }
+      let level = ink_level(recording, pcm, UInt(n))
+      if level >= 0 { DispatchQueue.main.async { self.meter?(UInt8(level)) } }
       ink_push(recording, pcm, UInt(n))
       if status != .haveData { return }
     }

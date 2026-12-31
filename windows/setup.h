@@ -51,6 +51,8 @@ static bool setup(void) {
   if (FAILED(StringCchCatW(dest, MAX_PATH, L"\\speech.tzf")))
     return false;
   if (GetFileAttributesW(dest) == INVALID_FILE_ATTRIBUTES) {
+    if (!guide(true))
+      ExitProcess(0);
     TASKDIALOG_BUTTON languages[] = {{101, L"English"},
                                      {102, L"हिन्दी (Hindi)"}};
     TASKDIALOGCONFIG dialog = {
@@ -58,8 +60,12 @@ static bool setup(void) {
         .dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS,
         .pszWindowTitle = L"Ink by Cleanseal",
         .pszMainInstruction = L"Which language will you dictate in?",
-        .pszContent = L"Choose once. Ink works offline and can’t switch "
-                      L"languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur open-source model for switching between English and Hindi in one sentence, with Romanized output. Offline CPU targets: up to 15 MiB on disk and under 300 ms to partial text (p95).",
+        .pszContent =
+            L"Choose once. Ink works offline and can’t switch "
+            L"languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur "
+            L"open-source model for switching between English and Hindi in one "
+            L"sentence, with Romanized output. Offline CPU targets: up to 15 "
+            L"MiB on disk and under 300 ms to partial text (p95).",
         .cButtons = 2,
         .pButtons = languages,
         .nDefaultButton = 101};
@@ -89,6 +95,7 @@ static bool setup(void) {
       DeleteFileW(tmp);
       return false;
     }
+    guide(false);
   }
   int lang = identify(dest);
   return lang >= 0 &&

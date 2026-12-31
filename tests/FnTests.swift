@@ -1,6 +1,20 @@
 import Foundation
+
 @main struct FnTests {
   static func main() {
+    for (length, gap) in [(143, 206), (80, 127), (71, 118), (260, 410)] {
+      var pair = FnGesture()
+      let t: UInt64 = 1_000_000_000
+      let end = t + UInt64(length) * 1_000_000
+      let next = end + UInt64(gap) * 1_000_000
+      precondition(action(pair.press(at: t)) == INK_START)
+      precondition(action(pair.release(at: end)) == INK_CANCEL)
+      precondition(action(pair.press(at: next)) == INK_START)
+      precondition(action(pair.release(at: next + 70_000_000)) == INK_NONE)
+      precondition(ink_mode() == 2)
+      precondition(action(pair.press(at: next + 900_000_000)) == INK_FINISH)
+      _ = action(INK_RESET)
+    }
     var fn = FnGesture()
     func action(_ event: Int?) -> Int {
       guard let event else { return INK_NONE }

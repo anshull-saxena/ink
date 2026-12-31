@@ -14,7 +14,12 @@ static Display *display;
 static Window target;
 static int xi;
 static int active, finishing, stop;
-static uint64_t history;
+static InkBar edge;
+static guint tick_id;
+static gint64 last_frame;
+static uint8_t level;
+static int token;
+#include "guide.h"
 static guint timeout;
 static const char *message;
 static bool canceled, failed;
@@ -31,13 +36,19 @@ static bool setup(void) {
   int choice = -1;
   g_autofree char *source = NULL;
   if (!g_file_test(file, G_FILE_TEST_EXISTS)) {
+    if (!guide_page(true))
+      exit(0);
     GtkWidget *dialog = gtk_message_dialog_new(
         NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
         "Which language will you dictate in?");
     gtk_window_set_title(GTK_WINDOW(dialog), "Ink by Cleanseal");
     gtk_message_dialog_format_secondary_text(
-        GTK_MESSAGE_DIALOG(dialog), "Choose once. Ink works offline and can’t "
-                                    "switch languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur open-source model for switching between English and Hindi in one sentence, with Romanized output. Offline CPU targets: up to 15 MiB on disk and under 300 ms to partial text (p95).");
+        GTK_MESSAGE_DIALOG(dialog),
+        "Choose once. Ink works offline and can’t "
+        "switch languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur "
+        "open-source model for switching between English and Hindi in one "
+        "sentence, with Romanized output. Offline CPU targets: up to 15 MiB on "
+        "disk and under 300 ms to partial text (p95).");
     gtk_dialog_add_buttons(GTK_DIALOG(dialog), "English", 0, "हिन्दी (Hindi)", 1,
                            NULL);
     choice = gtk_dialog_run(GTK_DIALOG(dialog));
@@ -64,19 +75,29 @@ static bool setup(void) {
                                   file, data, size,
                                   G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL))))
     return false;
+  if (source)
+    guide_page(false);
   g_clear_pointer(&mapped, g_mapped_file_unref);
   return ink_load(file, langs[lang]);
 }
 static void redraw(void) {
-  int w = message ? MAX(154, (int)strlen(message) * 8 + 24) : 72;
+  int w = message ? MAX(154, (int)strlen(message) * 8 + 24) : 10;
   GdkMonitor *mon = gdk_display_get_primary_monitor(gdk_display_get_default());
   if (!mon)
     mon = gdk_display_get_monitor(gdk_display_get_default(), 0);
   GdkRectangle r;
   gdk_monitor_get_workarea(mon, &r);
-  gtk_window_resize(GTK_WINDOW(panel), w, 44);
-  gtk_window_move(GTK_WINDOW(panel), r.x + (r.width - w) / 2,
-                  r.y + r.height - 68);
+  int h = message ? 44 : 78;
+  if (!active || finishing) {
+    if (tick_id)
+      gtk_widget_remove_tick_callback(panel, tick_id);
+    tick_id = 0;
+    level = 0;
+  }
+  edge = ink_bar(edge, ink_mode(), level, 0);
+  gtk_window_resize(GTK_WINDOW(panel), w, h);
+  gtk_window_move(GTK_WINDOW(panel), r.x + r.width - w,
+                  r.y + r.height - 92 - h / 2);
   gtk_widget_queue_draw(panel);
 }
 static gboolean clear_message(gpointer arg) {
@@ -103,6 +124,29 @@ static gboolean draw(GtkWidget *widget, cairo_t *c, gpointer arg) {
   cairo_set_operator(c, CAIRO_OPERATOR_SOURCE);
   cairo_set_source_rgba(c, 0, 0, 0, 0);
   cairo_paint(c);
+  if (!message) {
+    double len = edge.length;
+    // X11 without a compositor draws transparent areas black. Clip to the
+    // actual stroke.
+    if (!gtk_widget_is_composited(widget)) {
+      cairo_rectangle_int_t r = {(int)(w - 3 - edge.width / 2),
+                                 (int)(39 - len / 2), (int)ceil(edge.width),
+                                 (int)ceil(len)};
+      cairo_region_t *region = cairo_region_create_rectangle(&r);
+      gtk_widget_shape_combine_region(widget, region);
+      cairo_region_destroy(region);
+    }
+    cairo_set_line_cap(c, CAIRO_LINE_CAP_ROUND);
+    if (active)
+      cairo_set_source_rgb(c, 1, 75. / 255, 19. / 255);
+    else
+      cairo_set_source_rgba(c, .45, .46, .49,
+                            gtk_widget_is_composited(widget) ? edge.opacity
+                                                             : 1);
+    bar(c, w - 3, 39, len, edge.width);
+    return TRUE;
+  }
+  if (!gtk_widget_is_composited(widget)) gtk_widget_shape_combine_region(widget, NULL);
   cairo_set_source_rgb(c, 11. / 255, 12. / 255, 14. / 255);
   cairo_arc(c, 7, 7, 7, M_PI, 1.5 * M_PI);
   cairo_arc(c, w - 7, 7, 7, 1.5 * M_PI, 2 * M_PI);
@@ -116,22 +160,6 @@ static gboolean draw(GtkWidget *widget, cairo_t *c, gpointer arg) {
     cairo_select_font_face(c, "monospace", 0, 0);
     cairo_set_font_size(c, 12);
     cairo_show_text(c, message);
-  } else if (finishing) {
-    for (int i = -1; i <= 1; i++)
-      bar(c, 36 + 8 * i, 22, 4.01, 4);
-  } else if (active) {
-    for (int i = 0; i < 15; i++) {
-      if (i == 7) cairo_set_source_rgb(c, 1, 75./255, 19./255);
-      else cairo_set_source_rgb(c, 1, 1, 1);
-      double h = 3 + 1.6 * ((history >> ((14-i)*4)) & 15);
-      bar(c, 11.5 + 3.5*i, 22, h, 2.5);
-    }
-  } else {
-    bar(c, 36, 19, 15, 8);
-    cairo_set_line_width(c, 2);
-    cairo_arc(c, 36, 21, 7, 0, M_PI);
-    cairo_stroke(c);
-    bar(c, 36, 30, 6, 2);
   }
   return TRUE;
 }
@@ -151,7 +179,6 @@ static unsigned modifiers(void) {
 }
 // Preserve plain text. Never flatten a rich or image clipboard to plain text.
 static char *previous;
-static int token;
 static guint restore_timer;
 static void supply(GtkClipboard *cb, GtkSelectionData *data, guint info,
                    gpointer text) {
@@ -257,10 +284,26 @@ static gboolean complete(gpointer arg) {
   g_timeout_add(10, insert, NULL);
   return G_SOURCE_REMOVE;
 }
+static gboolean animate(GtkWidget *widget, GdkFrameClock *clock, gpointer arg) {
+  gint64 now = gdk_frame_clock_get_frame_time(clock);
+  double previous = edge.length;
+  if (now <= last_frame)
+    return G_SOURCE_CONTINUE;
+  edge = ink_bar(edge, ink_mode(), level, (now - last_frame) / 1e6);
+  last_frame = now;
+  gtk_widget_queue_draw(panel);
+  if (previous != edge.length)
+    return G_SOURCE_CONTINUE;
+  tick_id = 0;
+  return G_SOURCE_REMOVE;
+}
 static gboolean meter(gpointer arg) {
-  if (active) {
-    history = (uintptr_t)arg;
-    gtk_widget_queue_draw(panel);
+  if (active && !finishing) {
+    level = GPOINTER_TO_UINT(arg);
+    if (!tick_id) {
+      last_frame = g_get_monotonic_time();
+      tick_id = gtk_widget_add_tick_callback(panel, animate, NULL, NULL);
+    }
   }
   return G_SOURCE_REMOVE;
 }
@@ -278,8 +321,9 @@ static gpointer capture(gpointer unused) {
       bad = true;
       break;
     }
-    uint64_t bars = ink_wave(session, pcm, 320);
-    if (bars != UINT64_MAX) g_idle_add(meter, (gpointer)(uintptr_t)bars);
+    int bars = ink_level(session, pcm, 320);
+    if (bars >= 0)
+      g_idle_add(meter, (gpointer)(uintptr_t)bars);
     ink_push(session, pcm, 320);
   }
   if (mic)
@@ -302,6 +346,10 @@ static void input(int e) {
   if (e == INK_ESCAPE)
     return;
   switch (ink_event(e)) {
+  case INK_NONE:
+    if (e == INK_HANDS_FREE)
+      redraw();
+    break;
   case INK_START:
     target = focused();
     if (target <= PointerRoot) {
@@ -312,7 +360,7 @@ static void input(int e) {
     canceled = false;
     active = 1;
     g_atomic_int_set(&stop, 0);
-    history = 0;
+    level = 0;
     show(NULL);
     g_thread_unref(g_thread_new("dictate", capture, NULL));
     break;
@@ -324,8 +372,8 @@ static void input(int e) {
   }
 }
 static gboolean click(GtkWidget *widget, GdkEventButton *ev, gpointer arg) {
-  if (ev->button == 3 && !active && !token)
-    gtk_main_quit();
+  if (ev->button == 3)
+    menu_popup(NULL, ev->button, ev->time, NULL);
   else if (ev->button == 1)
     input(INK_CLICK);
   return TRUE;
@@ -334,6 +382,8 @@ static gboolean click(GtkWidget *widget, GdkEventButton *ev, gpointer arg) {
 static GdkFilterReturn keys(GdkXEvent *native, GdkEvent *event, gpointer arg) {
   static bool ctrl, super, space;
   XEvent *x = native;
+  if (guiding)
+    return GDK_FILTER_CONTINUE;
   if (x->type != GenericEvent || x->xcookie.extension != xi || !x->xcookie.data)
     return GDK_FILTER_CONTINUE;
   int type = x->xcookie.evtype;
@@ -398,6 +448,9 @@ int main(int argc, char **argv) {
   g_signal_connect(panel, "draw", G_CALLBACK(draw), NULL);
   redraw();
   gtk_widget_show_all(panel);
+  tray = gtk_status_icon_new_from_icon_name("audio-input-microphone");
+  gtk_status_icon_set_tooltip_text(tray, "Ink by Cleanseal");
+  g_signal_connect(tray, "popup-menu", G_CALLBACK(menu_popup), NULL);
   gtk_main();
   return 0;
 }

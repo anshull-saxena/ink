@@ -3,6 +3,31 @@ import Cocoa
 
 final class Ink: NSObject, NSApplicationDelegate {
   let keys = Keys()
+  private var status: NSStatusItem?
+  private var guiding = false
+  private func installMenu() {
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    status = item
+    item.button?.image = NSImage(
+      systemSymbolName: "mic.fill", accessibilityDescription: "Ink by Cleanseal")
+    item.button?.toolTip = "Ink by Cleanseal"
+    let menu = NSMenu()
+    let guide = menu.addItem(
+      withTitle: "Setup & Permissions…", action: #selector(openGuide), keyEquivalent: "")
+    guide.target = self
+    menu.addItem(.separator())
+    menu.addItem(
+      withTitle: "Quit Ink", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
+    ).target = NSApp
+    item.menu = menu
+  }
+  @objc private func openGuide() {
+    guard !guiding, speech == nil, target == nil else { return }
+    guiding = true
+    _ = Welcome(first: false).run()
+    guiding = false
+    refreshAccess()
+  }
   private let globe = GlobeAction()
   private var termination: DispatchSourceSignal?
   func applicationWillTerminate(_ note: Notification) { globe.restore() }
@@ -18,7 +43,11 @@ final class Ink: NSObject, NSApplicationDelegate {
     if let id = Bundle.main.bundleIdentifier,
       NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: {
         $0.processIdentifier != getpid() && !$0.isTerminated
-      }) { NSApp.terminate(nil); return }
+      })
+    {
+      NSApp.terminate(nil)
+      return
+    }
     globe.recover()
     signal(SIGTERM, SIG_IGN)
     termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
@@ -39,6 +68,7 @@ final class Ink: NSObject, NSApplicationDelegate {
       return
     }
     NSApp.setActivationPolicy(.accessory)
+    installMenu()
     panel.hasShadow = false
     panel.hidesOnDeactivate = false
     panel.isFloatingPanel = true
@@ -50,7 +80,8 @@ final class Ink: NSObject, NSApplicationDelegate {
     ]
     button.setAccessibilityElement(true)
     button.setAccessibilityRole(.button)
-    button.toolTip = "Hold Fn to dictate · Double Fn or Fn + Space for hands-free · Right-click to quit"
+    button.toolTip =
+      "Hold Fn to dictate · Double Fn or Fn + Space for hands-free · Right-click to quit"
     button.tap = { [weak self] in
       guard let self else { return }
       if case .copied = button.state { reset() } else { event(INK_CLICK) }
@@ -60,26 +91,32 @@ final class Ink: NSObject, NSApplicationDelegate {
     button.watchCorner()
     button.show(.ready)
     keys.handle = { [weak self] input in
-      guard let self else { return false }
+      guard let self, !guiding else { return false }
       if input == INK_ESCAPE && speech == nil && target == nil { return false }
       DispatchQueue.main.async { self.event(input) }
       return true
     }
-    NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refreshAccess),
+    NSWorkspace.shared.notificationCenter.addObserver(
+      self, selector: #selector(refreshAccess),
       name: NSWorkspace.didActivateApplicationNotification, object: nil)
     if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
       AVCaptureDevice.requestAccess(for: .audio) { _ in
         DispatchQueue.main.async { self.prepareAccess() }
       }
-    } else { prepareAccess() }
+    } else {
+      prepareAccess()
+    }
   }
   private var accessTimer: Timer?
   private func prepareAccess() {
     if !AXIsProcessTrusted() {
-      let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+      let options =
+        [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
       _ = AXIsProcessTrustedWithOptions(options)
       awaitAccess()
-    } else { refreshAccess() }
+    } else {
+      refreshAccess()
+    }
   }
   private func awaitAccess() {
     guard accessTimer == nil else { return }
@@ -87,7 +124,10 @@ final class Ink: NSObject, NSApplicationDelegate {
     accessTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
       checks += 1
       self?.refreshAccess()
-      if checks >= 120 { timer.invalidate(); self?.accessTimer = nil }
+      if checks >= 120 {
+        timer.invalidate()
+        self?.accessTimer = nil
+      }
     }
   }
   private func installShortcut() -> Bool {
@@ -100,19 +140,27 @@ final class Ink: NSObject, NSApplicationDelegate {
     guard keys.tap == nil, AXIsProcessTrusted() else { return }
     let waiting = accessTimer != nil
     if installShortcut() {
-      accessTimer?.invalidate(); accessTimer = nil
+      accessTimer?.invalidate()
+      accessTimer = nil
       if waiting && speech == nil && target == nil { message("Ready · Hold Fn") }
     }
   }
   private func settings(_ pane: String) {
-    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + pane) {
+    if let url = URL(
+      string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + pane)
+    {
       NSWorkspace.shared.open(url)
     }
   }
-  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
+  {
     if speech == nil && target == nil {
-      if !AXIsProcessTrusted() { awaitAccess(); settings("Accessibility") }
-      else { button.reveal() }
+      if !AXIsProcessTrusted() {
+        awaitAccess()
+        settings("Accessibility")
+      } else {
+        button.reveal()
+      }
     }
     return false
   }
@@ -132,7 +180,9 @@ final class Ink: NSObject, NSApplicationDelegate {
     if let error { message(error) } else { button.show(.ready) }
   }
   func event(_ input: Int) {
-    switch Int(ink_event(UInt8(input))) {
+    let action = Int(ink_event(UInt8(input)))
+    if action == INK_NONE && input == INK_HANDS_FREE { button.refreshMode() }
+    switch action {
     case INK_START:
       generation += 1
       guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
@@ -151,7 +201,10 @@ final class Ink: NSObject, NSApplicationDelegate {
         return
       }
       let destination = Target.current()
-      if case .secure = destination { reset("Private field"); return }
+      if case .secure = destination {
+        reset("Private field")
+        return
+      }
       target = destination
       let mic = Speech()
       speech = mic
@@ -188,8 +241,14 @@ final class Ink: NSObject, NSApplicationDelegate {
         let ticket = self.generation
         let fallback = { [weak self] in
           guard let self, self.generation == ticket else { return }
-          if case .secure = Target.current() { self.message("Private field"); return }
-          guard Target.copy(text) else { self.message("Clipboard unavailable"); return }
+          if case .secure = Target.current() {
+            self.message("Private field")
+            return
+          }
+          guard Target.copy(text) else {
+            self.message("Clipboard unavailable")
+            return
+          }
           self.button.show(.copied(String(text.prefix(280))))
           DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
             if self.generation == ticket { self.button.show(.ready) }

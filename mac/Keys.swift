@@ -33,7 +33,10 @@ final class Keys {
     watchdog?.invalidate()
     var misses = 0
     let timer = Timer(timeInterval: 0.08, repeats: true) { [weak self] timer in
-      guard let self, self.gesture.down else { timer.invalidate(); return }
+      guard let self, self.gesture.down else {
+        timer.invalidate()
+        return
+      }
       let physical = CGEventSource.flagsState(.hidSystemState).contains(.maskSecondaryFn)
       misses = physical ? 0 : misses + 1
       if misses == 2 { self.release(DispatchTime.now().uptimeNanoseconds) }
@@ -73,6 +76,9 @@ final class Keys {
         return true
       }
     }
+    // macOS may emit a synthetic Globe keyDown between two flagsChanged taps.
+    // It isn't a chord. Only another physical shortcut should break the pair.
+    if code == 63 { return false }
     if type == .keyDown {
       gesture.interrupt()
       if code == 53 { return handle?(INK_ESCAPE) ?? false }

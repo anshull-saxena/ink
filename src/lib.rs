@@ -82,4 +82,4 @@ impl<'a> Dictation<'a> {
 
 mod bridge;
 mod control;
-mod wave;
+mod bar;

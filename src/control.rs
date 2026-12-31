@@ -25,6 +25,13 @@ impl Control {
             state: State::Ready,
         }
     }
+    pub fn mode(&self) -> u8 {
+        match self.state {
+            State::Held => 1,
+            State::Locked => 2,
+            _ => 0,
+        }
+    }
     pub fn update(&mut self, event: u8) -> Action {
         use State::*;
         let (state, action) = match (self.state, event) {

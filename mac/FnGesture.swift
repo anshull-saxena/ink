@@ -12,7 +12,7 @@ struct FnGesture {
     pressed = time
     chord = false
     defer { tap = nil }
-    if let tap, time >= tap, time - tap <= 400_000_000 {
+    if let tap, time >= tap, time - tap <= 500_000_000 {
       chord = true
       return INK_HANDS_FREE
     }
@@ -22,7 +22,7 @@ struct FnGesture {
     guard let start = pressed else { return nil }
     pressed = nil
     guard !chord else { return nil }
-    if time >= start && time - start <= 220_000_000 {
+    if time >= start && time - start <= 275_000_000 {
       tap = time
       return INK_SHORT_TAP
     }

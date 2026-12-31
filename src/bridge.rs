@@ -31,9 +31,13 @@ unsafe extern "C" fn ink_load(path: *const c_char, lang: *const c_char) -> bool 
     model.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
     MODEL.set((model, lang.to_owned())).is_ok()
 }
+#[unsafe(no_mangle)]
+extern "C" fn ink_mode() -> u8 {
+    CONTROL.lock().unwrap().mode()
+}
 struct Recording {
     speech: Dictation<'static>,
-    wave: super::wave::Wave,
+    level: super::bar::Level,
 }
 #[unsafe(no_mangle)]
 extern "C" fn ink_start() -> *mut Recording {
@@ -43,21 +47,25 @@ extern "C" fn ink_start() -> *mut Recording {
     Dictation::new(model, lang).map_or(ptr::null_mut(), |d| {
         Box::into_raw(Box::new(Recording {
             speech: d,
-            wave: Default::default(),
+            level: Default::default(),
         }))
     })
 }
 #[unsafe(no_mangle)]
-unsafe extern "C" fn ink_wave(recording: *mut Recording, samples: *const f32, count: usize) -> u64 {
+unsafe extern "C" fn ink_level(
+    recording: *mut Recording,
+    samples: *const f32,
+    count: usize,
+) -> i32 {
     if recording.is_null() || samples.is_null() {
-        return u64::MAX;
+        return -1;
     }
     // Same serial caller, borrowed samples and lifetime as ink_push.
     unsafe {
         (*recording)
-            .wave
+            .level
             .update(std::slice::from_raw_parts(samples, count))
-            .unwrap_or(u64::MAX)
+            .map_or(-1, i32::from)
     }
 }
 #[unsafe(no_mangle)]

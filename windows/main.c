@@ -2,20 +2,26 @@
 #define _WIN32_WINNT 0x0A00
 #include <windows.h>
 #include "../ink.h"
-#include "setup.h"
+#include <commctrl.h>
+#include <shlobj.h>
 #include <math.h>
 #include <mmsystem.h>
 #include <process.h>
 
 // Only the UI thread reads user input. Audio and inference have one worker.
-enum { KEY = WM_APP + 1, DONE, LEVEL, REST = 1, INSERT = 2 };
+enum { KEY = WM_APP + 1, DONE, LEVEL, REST = 1, INSERT = 2, FRAME = 3 };
 static HWND panel, front, field;
 static bool active, finishing, canceled;
 static volatile LONG stop;
 static char *pending;
 static const WCHAR *notice;
 static int waits;
-static uint64_t meter;
+#include "guide.h"
+#include "setup.h"
+static InkBar edge;
+static unsigned char level;
+static ULONGLONG last;
+static bool animating;
 static double scale;
 static void redraw(const WCHAR *s) {
   notice = s;
@@ -24,51 +30,41 @@ static void redraw(const WCHAR *s) {
     SetTimer(panel, REST, 2300, NULL);
   RECT work;
   SystemParametersInfoW(SPI_GETWORKAREA, 0, &work, 0);
-  int width = (int)((s ? 240 : 72) * scale), height = (int)(44 * scale);
-  SetWindowRgn(
-      panel,
-      CreateRoundRectRgn(0, 0, width + 1, height + 1, 14 * scale, 14 * scale),
-      FALSE);
-  SetWindowPos(panel, HWND_TOPMOST, (work.left + work.right - width) / 2,
-               work.bottom - height - (int)(24 * scale), width, height,
+  if (!active || finishing) {
+    KillTimer(panel, FRAME);
+    animating = false;
+    level = 0;
+  }
+  edge = ink_bar(edge, ink_mode(), level, 0);
+  int width = (int)((s ? 240 : 10) * scale),
+      height = (int)((s ? 44 : 78) * scale);
+  SetLayeredWindowAttributes(panel, RGB(1, 2, 3), s || active ? 255 : 46,
+                             LWA_COLORKEY | LWA_ALPHA);
+  SetWindowPos(panel, HWND_TOPMOST, work.right - width,
+               work.bottom - height / 2 - (int)(92 * scale), width, height,
                SWP_NOACTIVATE | SWP_SHOWWINDOW);
   InvalidateRect(panel, NULL, FALSE);
-}
-static void pill(HDC dc, int x, int y, int w, int h, COLORREF color) {
-  SetDCBrushColor(dc, color);
-  RoundRect(dc, x - w / 2, y - h / 2, x - w / 2 + w, y - h / 2 + h, w, w);
 }
 static void paint(void) {
   PAINTSTRUCT ps;
   HDC dc = BeginPaint(panel, &ps);
   RECT r;
   GetClientRect(panel, &r);
-  SetMapMode(dc, MM_ANISOTROPIC);
-  SetWindowExtEx(dc, notice ? 240 : 72, 44, NULL);
-  SetViewportExtEx(dc, r.right, r.bottom, NULL);
   SelectObject(dc, GetStockObject(DC_BRUSH));
   SelectObject(dc, GetStockObject(NULL_PEN));
-  const COLORREF ink = RGB(11, 12, 14), white = RGB(255, 255, 255);
-  SetDCBrushColor(dc, ink);
-  Rectangle(dc, 0, 0, notice ? 240 : 72, 44);
   if (notice) {
-    SetTextColor(dc, white);
+    SetDCBrushColor(dc, RGB(11, 12, 14));
+    FillRect(dc, &r, GetStockObject(DC_BRUSH));
+    SetTextColor(dc, RGB(255, 255, 255));
     SetBkMode(dc, TRANSPARENT);
-    RECT bounds = {0, 0, 240, 44};
-    DrawTextW(dc, notice, -1, &bounds, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
-  } else if (finishing) {
-    for (int i = -1; i <= 1; i++)
-      pill(dc, 36 + i * 8, 22, 4, 4, white);
-  } else if (active) {
-    for (int i = 0; i < 15; i++) {
-      int h = 3 + (int)(1.6 * ((meter >> ((14 - i) * 4)) & 15));
-      pill(dc, 12 + (i * 7) / 2, 22, 2, h, i == 7 ? RGB(255, 75, 19) : white);
-    }
+    DrawTextW(dc, notice, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
   } else {
-    pill(dc, 36, 30, 2, 6, white);
-    pill(dc, 36, 21, 16, 16, white);
-    pill(dc, 36, 19, 13, 16, ink);
-    pill(dc, 36, 19, 8, 14, white);
+    SetDCBrushColor(dc, RGB(1, 2, 3));
+    FillRect(dc, &r, GetStockObject(DC_BRUSH));
+    SetDCBrushColor(dc, active ? RGB(255, 75, 19) : RGB(115, 117, 125));
+    int w = (int)round(edge.width * scale), h = (int)round(edge.length * scale);
+    int x = r.right - (int)(3 * scale) - w / 2, y = (r.bottom - h) / 2;
+    RoundRect(dc, x, y, x + w, y + h, w, w);
   }
   EndPaint(panel, &ps);
 }
@@ -176,10 +172,12 @@ static unsigned __stdcall capture(void *unused) {
     if (!n && draining)
       break;
     float f[FRAMES];
-    for (UINT i = 0; i < n; i++) f[i] = samples[index % N][i] / 32768.f;
+    for (UINT i = 0; i < n; i++)
+      f[i] = samples[index % N][i] / 32768.f;
     if (n) {
-      uint64_t bars = ink_wave(session, f, n);
-      if (bars != UINT64_MAX) PostMessageW(panel, LEVEL, (WPARAM)bars, 0);
+      int bars = ink_level(session, f, n);
+      if (bars >= 0)
+        PostMessageW(panel, LEVEL, (WPARAM)bars, 0);
       ink_push(session, f, n);
     }
     index++;
@@ -220,6 +218,10 @@ static void input(int e) {
   if (finishing)
     return;
   switch (ink_event(e)) {
+  case INK_NONE:
+    if (e == INK_HANDS_FREE)
+      redraw(NULL);
+    break;
   case INK_START: {
     front = GetForegroundWindow();
     field = focus(front);
@@ -229,7 +231,7 @@ static void input(int e) {
     }
     active = true;
     canceled = false;
-    meter = 0;
+    level = 0;
     InterlockedExchange(&stop, 0);
     redraw(NULL);
     HANDLE thread = (HANDLE)_beginthreadex(NULL, 0, capture, NULL, 0, NULL);
@@ -296,7 +298,15 @@ pass:
   return CallNextHookEx(NULL, code, msg, data);
 }
 static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
+  if (taskbar_created && msg == taskbar_created) {
+    add_icon();
+    return 0;
+  }
   switch (msg) {
+  case TRAY:
+    if (lp == WM_RBUTTONUP || lp == WM_LBUTTONUP)
+      menu();
+    return 0;
   case WM_PAINT:
     paint();
     return 0;
@@ -306,19 +316,24 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     input(INK_CLICK);
     return 0;
   case WM_RBUTTONUP:
-    if (!active)
-      DestroyWindow(w);
+    menu();
     return 0;
   case WM_DESTROY:
+    Shell_NotifyIconW(NIM_DELETE, &ni);
     PostQuitMessage(0);
     return 0;
   case KEY:
-    input(wp);
+    if (!guiding)
+      input(wp);
     return 0;
   case LEVEL:
-    meter = (uint64_t)wp;
-    if (active)
-      InvalidateRect(w, NULL, FALSE);
+    if (active && !finishing) {
+      level = (unsigned char)wp;
+      if (!animating) {
+        last = GetTickCount64();
+        animating = SetTimer(w, FRAME, 16, NULL) != 0;
+      }
+    }
     return 0;
   case DONE:
     pending = (char *)lp;
@@ -335,7 +350,19 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     }
     return 0;
   case WM_TIMER:
-    if (wp == REST)
+    if (wp == FRAME && animating) {
+      ULONGLONG now = GetTickCount64();
+      if (now == last)
+        return 0;
+      double old = edge.length;
+      edge = ink_bar(edge, ink_mode(), level, (now - last) / 1000.);
+      last = now;
+      if (edge.length == old) {
+        KillTimer(w, FRAME);
+        animating = false;
+      }
+      InvalidateRect(w, NULL, FALSE);
+    } else if (wp == REST)
       redraw(NULL);
     else if (wp == INSERT && pending) {
       if (canceled)
@@ -368,11 +395,13 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR cmd, int show) {
                   .hCursor = LoadCursorW(NULL, IDC_HAND),
                   .lpszClassName = L"InkButton"};
   RegisterClassW(&wc);
-  panel = CreateWindowExW(WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
-                          wc.lpszClassName, L"Ink", WS_POPUP, 0, 0, 72, 44,
-                          NULL, NULL, app, NULL);
+  panel = CreateWindowExW(
+      WS_EX_LAYERED | WS_EX_TOOLWINDOW | WS_EX_TOPMOST | WS_EX_NOACTIVATE,
+      wc.lpszClassName, L"Ink", WS_POPUP, 0, 0, 72, 44, NULL, NULL, app, NULL);
   if (!panel)
     return 1;
+  taskbar_created = RegisterWindowMessageW(L"TaskbarCreated");
+  add_icon();
   HHOOK keyboard = SetWindowsHookExW(WH_KEYBOARD_LL, hook, app, 0);
   redraw(keyboard ? NULL : L"Shortcut unavailable");
   MSG msg;

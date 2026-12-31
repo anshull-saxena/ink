@@ -8,8 +8,12 @@ uint8_t ink_event(uint8_t event);
 // Only pass the verified installed pack. Use one serial queue for all decode calls.
 bool ink_load(const char *path, const char *language);
 void *ink_start(void);
-// Before ink_push: 15 heights, newest in low nibble. UINT64_MAX means no redraw.
-uint64_t ink_wave(void *session, const float *mono16k, uintptr_t count);
+// 0: idle or finishing, 1: hold, 2: hands-free.
+uint8_t ink_mode(void);
+typedef struct { double length, width, opacity; } InkBar;
+InkBar ink_bar(InkBar current, uint8_t mode, uint8_t level, double seconds);
+// Before ink_push: 0..255 voice level, -1 when unchanged.
+int32_t ink_level(void *session, const float *mono16k, uintptr_t count);
 void ink_push(void *session, const float *mono16k, uintptr_t count);
 // Consumes the session. Return value must be freed with ink_free.
 char *ink_stop(void *session, bool cancel);
