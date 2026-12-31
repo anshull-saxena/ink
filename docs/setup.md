@@ -1,21 +1,24 @@
 # First run
 
-1. Start Ink beside the `Setup` folder. Choose **English** or **हिन्दी**. The recognizer accepts one language per session; selecting English does not enable English/Hindi switching. This is the only language prompt.
-2. Grant microphone access. On Mac, enable Ink in **System Settings → Privacy & Security → Accessibility** (not the general Accessibility page). Ink checks again automatically. Ink temporarily sets the Globe action to Do Nothing once its shortcut listener is active. Normal quit restores the previous setting unless you changed it. If Emoji still opens, check System Settings → Keyboard → Press 🌐 key to → Do Nothing. Quit other dictation apps using Fn before testing.
-3. Focus a blank text document. On Mac, look for the faint vertical line at the right edge, about 92 points above the Dock. It brightens on hover and follows speech while recording. Drag the line to another corner. On Windows and Linux the mic stays at the bottom center. Click the control, say “I’ll call you tomorrow”, then click it again. Keep the editor focused while the dots show.
-4. Try holding [your shortcut](../README.md#first-dictation) instead. The waveform follows your voice and flattens in silence. Release to finish. Esc cancels. Right-click the idle control to quit.
+![Four steps in the Mac welcome guide](setup.png)
 
-If nothing appears, check the default input and use an ordinary, non-elevated text editor. Desktop shortcuts may conflict. On X11 copy some plain text first if Ink says “Paste unavailable”; rich clipboard formats can prevent insertion. Avoid password fields.
+1. Open Ink, read the welcome, then choose English or Hindi. Keep the installer’s `Setup` folder beside the app. Upgrades reuse the installed language.
+2. Check permissions below. You can return to the guide without changing language.
+3. Click into an empty note, hold [your shortcut](../README.md#first-dictation), say “I’ll call you tomorrow,” and release. The straight orange line grows with your voice. It stays orange while listening even if you pause. A thicker line means hands-free. Esc cancels.
 
-On Mac, tap Fn twice within 400 ms to start hands-free, then press Fn once to finish. Without a writable field, Ink copies the full transcript and shows a six-second preview. Click the preview to dismiss it. Paste with ⌘V. A detected password field blocks dictation instead.
+**Mac:** Grant Microphone and Accessibility under System Settings → Privacy & Security. After an update you may need to remove an old Ink entry and enable the new app. Quit other apps using Fn. Ink temporarily changes the Globe action to Do Nothing while it owns the shortcut. Normal quit restores your setting. Double-tap Fn for hands-free; tap once to finish. If no writable field is available, Ink copies the transcript and shows a temporary preview. Recognized password fields are excluded. Drag the line to change corner. Click the microphone in the menu bar for Setup & Permissions or Quit Ink.
+
+**Windows:** Enable microphone access for desktop apps under Settings → Privacy & security → Microphone. Check the default recording device. Use an ordinary non-elevated editor. Right-click the notification icon (possibly under hidden icons) or line to open the guide or quit.
+
+**Linux:** Sign into an Xorg session with PulseAudio or PipeWire-Pulse. Choose the correct input in Sound settings and check the input meter. Use a plain-text clipboard for insertion. Right-click the line for Setup & Microphone or Quit Ink if your desktop does not show the tray icon.
 
 ## Remove Ink
 
 Quit Ink. For a terminal install, delete the app folder and its shortcut:
 
-- Mac: `~/Applications/Ink-0.1.3` (older copies may be under `Ink-0.1.0`, `Ink-0.1.1` or `Ink-0.1.2`)
-- Windows: `%LOCALAPPDATA%\Programs\Cleanseal\Ink-0.1.2` and the Ink shortcut in Start.
-- Linux: `~/.local/share/cleanseal/Ink-0.1.2` and `~/.local/share/applications/in.cleanseal.ink.desktop` (or under `$XDG_DATA_HOME`).
+- Mac: `~/Applications/Ink-0.1.4` (older copies may be under `Ink-0.1.0`, `Ink-0.1.1`, `Ink-0.1.2` or `Ink-0.1.3`)
+- Windows: `%LOCALAPPDATA%\Programs\Cleanseal\Ink-0.1.4` and the Ink shortcut in Start.
+- Linux: `~/.local/share/cleanseal/Ink-0.1.4` and `~/.local/share/applications/in.cleanseal.ink.desktop` (or under `$XDG_DATA_HOME`).
 
 For a source build, delete your local build. Also remove the following installed file. To repeat setup instead, keep the original `Setup` directory beside the executable and relaunch after removing this file.
 

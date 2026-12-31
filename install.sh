@@ -1,17 +1,17 @@
 #!/bin/sh
 # Install today's pinned release per user. Never run this script as root.
 set -eu
-base=https://github.com/anshull-saxena/ink/releases/download/v0.1.3
+base=https://github.com/anshull-saxena/ink/releases/download/v0.1.4
 fail() { printf 'Ink: %s\n' "$*" >&2; exit 1; }
 os=$(uname -s); cpu=$(uname -m)
 case "$os:$cpu" in
   Darwin:arm64|Darwin:x86_64)
-    pkg=macOS; hash=f0690ccfa4f3da389069d1bbd52af011a61feb55fb77110d6760c55078e39b69
+    pkg=macOS; hash=9ee6ba6244927e31938dd9c92edf37e4467d0d109b1ef7d246dda387e5d0d20d
     parent="$HOME/Applications" ;;
   Linux:x86_64|Linux:aarch64|Linux:arm64)
     case $cpu in
-      x86_64) pkg=Linux-x86_64; hash=5d918d10b3ecbf1a6b6479696954bbb871721efd4f2f5f57663e725878f8d653 ;;
-      *) pkg=Linux-aarch64; hash=3e2354a484dacf8ca202f55b2971d2df07e1f9f6b84065e602c8184a7cfcac90 ;;
+      x86_64) pkg=Linux-x86_64; hash=10cdbc378af6e4d6f436783b11ab39eb5407a58094c5b82318842418f47d76dd ;;
+      *) pkg=Linux-aarch64; hash=f4ffacbe3d4a7e28d816a904cbb52c7b0269b67e0d74331b9ec49db5983ec02c ;;
     esac
     [ "${XDG_SESSION_TYPE:-}" != wayland ] && [ -n "${DISPLAY:-}" ] || fail 'Use an X11 desktop, not Wayland or a headless session.'
     parent="${XDG_DATA_HOME:-$HOME/.local/share}/cleanseal"
@@ -26,8 +26,7 @@ case "$os:$cpu" in
   *) fail "Unsupported system: $os $cpu. On Windows use the PowerShell command." ;;
 esac
 mkdir -p "$parent"
-dest="$parent/Ink-0.1.2"
-if [ "$os" = Darwin ]; then dest="$parent/Ink-0.1.3"; fi
+dest="$parent/Ink-0.1.4"
 launch() {
   if [ "$os" = Darwin ]; then open "$dest/Ink.app"; else nohup "$dest/ink" </dev/null >/dev/null 2>&1 & fi
 }
