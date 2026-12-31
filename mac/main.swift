@@ -94,7 +94,7 @@ final class Ink: NSObject, NSApplicationDelegate {
       let mic = Speech()
       speech = mic
       mic.meter = { [weak self, weak mic] value in
-        if let mic, self?.speech === mic { self?.button.volume = value }
+        if let mic, self?.speech === mic { self?.button.history = value }
       }
       mic.failed = { [weak self, weak mic] in
         if let mic, self?.speech === mic {
@@ -102,7 +102,7 @@ final class Ink: NSObject, NSApplicationDelegate {
           self?.message("Audio interrupted")
         }
       }
-      button.volume = 0
+      button.history = 0
       button.show(.listening)
       do { try mic.start() } catch { reset("Microphone unavailable") }
     case INK_FINISH:

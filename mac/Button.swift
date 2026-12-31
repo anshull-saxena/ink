@@ -7,7 +7,7 @@ enum Display {
 final class InkButton: NSView {
   var tap: (() -> Void)?
   var state: Display = .ready { didSet { needsDisplay = true } }
-  var volume: CGFloat = 0 { didSet { needsDisplay = true } }
+  var history: UInt64 = 0 { didSet { needsDisplay = true } }
   override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
   override func mouseDown(with event: NSEvent) { tap?() }
   override func rightMouseDown(with event: NSEvent) {
@@ -57,10 +57,9 @@ final class InkButton: NSView {
       image.unlockFocus()
       image.draw(in: NSRect(x: 27, y: 11, width: 18, height: 22))
     case .listening:
-      for (i, h) in [8, 16, 26, 14, 9].enumerated() {
-        bar(
-          22 + CGFloat(i * 7), i == 2 ? 25 : 21, 4.5, 5 + CGFloat(h - 5) * (0.2 + volume * 0.8),
-          i == 2 ? orange : .white)
+      for i in 0..<15 {
+        let amplitude = (history >> ((14 - i) * 4)) & 15
+        bar(11.5 + CGFloat(i) * 3.5, 22, 2.5, 3 + 1.6 * CGFloat(amplitude), i == 7 ? orange : .white)
       }
     case .finishing:
       for i in 0..<3 {

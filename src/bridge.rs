@@ -31,13 +31,34 @@ unsafe extern "C" fn ink_load(path: *const c_char, lang: *const c_char) -> bool 
     model.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
     MODEL.set((model, lang.to_owned())).is_ok()
 }
-type Recording = Dictation<'static>;
+struct Recording {
+    speech: Dictation<'static>,
+    wave: super::wave::Wave,
+}
 #[unsafe(no_mangle)]
 extern "C" fn ink_start() -> *mut Recording {
     let Some((model, lang)) = MODEL.get() else {
         return ptr::null_mut();
     };
-    Dictation::new(model, lang).map_or(ptr::null_mut(), |d| Box::into_raw(Box::new(d)))
+    Dictation::new(model, lang).map_or(ptr::null_mut(), |d| {
+        Box::into_raw(Box::new(Recording {
+            speech: d,
+            wave: Default::default(),
+        }))
+    })
+}
+#[unsafe(no_mangle)]
+unsafe extern "C" fn ink_wave(recording: *mut Recording, samples: *const f32, count: usize) -> u64 {
+    if recording.is_null() || samples.is_null() {
+        return u64::MAX;
+    }
+    // Same serial caller, borrowed samples and lifetime as ink_push.
+    unsafe {
+        (*recording)
+            .wave
+            .update(std::slice::from_raw_parts(samples, count))
+            .unwrap_or(u64::MAX)
+    }
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn ink_push(recording: *mut Recording, samples: *const f32, count: usize) {
@@ -46,7 +67,9 @@ unsafe extern "C" fn ink_push(recording: *mut Recording, samples: *const f32, co
     }
     // Caller provides a live, uniquely owned recording and count initialized samples.
     unsafe {
-        (*recording).push(std::slice::from_raw_parts(samples, count));
+        (*recording)
+            .speech
+            .push(std::slice::from_raw_parts(samples, count));
     }
 }
 #[unsafe(no_mangle)]
@@ -58,7 +81,7 @@ unsafe extern "C" fn ink_stop(recording: *mut Recording, cancel: bool) -> *mut c
     if cancel {
         return ptr::null_mut();
     }
-    CString::new(session.finish()).map_or(ptr::null_mut(), CString::into_raw)
+    CString::new(session.speech.finish()).map_or(ptr::null_mut(), CString::into_raw)
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn ink_free(text: *mut c_char) {

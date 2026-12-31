@@ -13,7 +13,8 @@ static GtkWidget *panel;
 static Display *display;
 static Window target;
 static int xi;
-static int active, finishing, stop, level;
+static int active, finishing, stop;
+static uint64_t history;
 static guint timeout;
 static const char *message;
 static bool canceled, failed;
@@ -119,14 +120,11 @@ static gboolean draw(GtkWidget *widget, cairo_t *c, gpointer arg) {
     for (int i = -1; i <= 1; i++)
       bar(c, 36 + 8 * i, 22, 4.01, 4);
   } else if (active) {
-    double h[] = {8, 16, 26, 14, 9};
-    for (int i = 0; i < 5; i++) {
-      if (i == 2)
-        cairo_set_source_rgb(c, 1, 75. / 255, 19. / 255);
-      else
-        cairo_set_source_rgb(c, 1, 1, 1);
-      bar(c, 22 + 7 * i, i == 2 ? 19 : 23,
-          5 + (h[i] - 5) * (.2 + .008 * g_atomic_int_get(&level)), 4.5);
+    for (int i = 0; i < 15; i++) {
+      if (i == 7) cairo_set_source_rgb(c, 1, 75./255, 19./255);
+      else cairo_set_source_rgb(c, 1, 1, 1);
+      double h = 3 + 1.6 * ((history >> ((14-i)*4)) & 15);
+      bar(c, 11.5 + 3.5*i, 22, h, 2.5);
     }
   } else {
     bar(c, 36, 19, 15, 8);
@@ -260,8 +258,10 @@ static gboolean complete(gpointer arg) {
   return G_SOURCE_REMOVE;
 }
 static gboolean meter(gpointer arg) {
-  if (active)
+  if (active) {
+    history = (uintptr_t)arg;
     gtk_widget_queue_draw(panel);
+  }
   return G_SOURCE_REMOVE;
 }
 static gpointer capture(gpointer unused) {
@@ -271,21 +271,16 @@ static gpointer capture(gpointer unused) {
                                  "Dictation", &spec, NULL, &attr, NULL);
   void *session = mic ? ink_start() : NULL;
   bool bad = !session;
-  int frames = 0;
+  G_STATIC_ASSERT(sizeof(uintptr_t) == 8);
   float pcm[320];
   while (!bad && !g_atomic_int_get(&stop)) {
     if (pa_simple_read(mic, pcm, sizeof pcm, NULL) < 0) {
       bad = true;
       break;
     }
+    uint64_t bars = ink_wave(session, pcm, 320);
+    if (bars != UINT64_MAX) g_idle_add(meter, (gpointer)(uintptr_t)bars);
     ink_push(session, pcm, 320);
-    if (++frames % 3 == 0) {
-      float energy = 0;
-      for (int i = 0; i < 320; i++)
-        energy += pcm[i] * pcm[i];
-      g_atomic_int_set(&level, (int)fmin(100, 1200 * sqrt(energy / 320)));
-      g_idle_add(meter, NULL);
-    }
   }
   if (mic)
     pa_simple_free(mic);
@@ -317,7 +312,7 @@ static void input(int e) {
     canceled = false;
     active = 1;
     g_atomic_int_set(&stop, 0);
-    g_atomic_int_set(&level, 0);
+    history = 0;
     show(NULL);
     g_thread_unref(g_thread_new("dictate", capture, NULL));
     break;

@@ -12,8 +12,7 @@ final class Speech {
   private var resampler: AVAudioConverter?
   private var recording: UnsafeMutableRawPointer?
   private let output = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
-  private var lastMeter = 0.0
-  var meter: ((CGFloat) -> Void)?
+  var meter: ((UInt64) -> Void)?
   var failed: (() -> Void)?
   func start() throws {
     let input = engine.inputNode
@@ -79,13 +78,8 @@ final class Speech {
       }
       let n = Int(buffer.frameLength)
       guard n > 0, let pcm = buffer.floatChannelData?[0] else { return }
-      let now = ProcessInfo.processInfo.systemUptime
-      if now - lastMeter > 0.05 {
-        lastMeter = now
-        let energy = UnsafeBufferPointer(start: pcm, count: n).reduce(Float(0)) { $0 + $1 * $1 }
-        let level = min(1, CGFloat(sqrt(energy / Float(n))) * 12)
-        DispatchQueue.main.async { self.meter?(level) }
-      }
+      let history = ink_wave(recording, pcm, UInt(n))
+      if history != UInt64.max { DispatchQueue.main.async { self.meter?(history) } }
       ink_push(recording, pcm, UInt(n))
       if status != .haveData { return }
     }

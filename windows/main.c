@@ -14,7 +14,8 @@ static bool active, finishing, canceled;
 static volatile LONG stop;
 static char *pending;
 static const WCHAR *notice;
-static int meter, waits;
+static int waits;
+static uint64_t meter;
 static double scale;
 static void redraw(const WCHAR *s) {
   notice = s;
@@ -59,11 +60,10 @@ static void paint(void) {
     for (int i = -1; i <= 1; i++)
       pill(dc, 36 + i * 8, 22, 4, 4, white);
   } else if (active) {
-    int bars[] = {8, 16, 26, 14, 9};
-    for (int i = 0; i < 5; i++)
-      pill(dc, 22 + 7 * i, i == 2 ? 19 : 23, 5,
-           5 + (bars[i] - 5) * (.2 + .008 * meter),
-           i == 2 ? RGB(255, 75, 19) : white);
+    for (int i = 0; i < 15; i++) {
+      int h = 3 + (int)(1.6 * ((meter >> ((14 - i) * 4)) & 15));
+      pill(dc, 12 + (i * 7) / 2, 22, 2, h, i == 7 ? RGB(255, 75, 19) : white);
+    }
   } else {
     pill(dc, 36, 30, 2, 6, white);
     pill(dc, 36, 21, 16, 16, white);
@@ -176,16 +176,11 @@ static unsigned __stdcall capture(void *unused) {
     if (!n && draining)
       break;
     float f[FRAMES];
-    double energy = 0;
-    for (UINT i = 0; i < n; i++) {
-      f[i] = samples[index % N][i] / 32768.f;
-      energy += f[i] * f[i];
-    }
+    for (UINT i = 0; i < n; i++) f[i] = samples[index % N][i] / 32768.f;
     if (n) {
+      uint64_t bars = ink_wave(session, f, n);
+      if (bars != UINT64_MAX) PostMessageW(panel, LEVEL, (WPARAM)bars, 0);
       ink_push(session, f, n);
-      if (index % 3 == 0)
-        PostMessageW(panel, LEVEL, (WPARAM)fmin(100, 1200 * sqrt(energy / n)),
-                     0);
     }
     index++;
     b->dwBytesRecorded = 0;
@@ -321,7 +316,7 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     input(wp);
     return 0;
   case LEVEL:
-    meter = (int)wp;
+    meter = (uint64_t)wp;
     if (active)
       InvalidateRect(w, NULL, FALSE);
     return 0;
