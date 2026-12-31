@@ -27,6 +27,7 @@ case "$os:$cpu" in
 esac
 mkdir -p "$parent"
 dest="$parent/Ink-0.1.2"
+if [ "$os" = Darwin ]; then dest="$parent/Ink-0.1.3"; fi
 launch() {
   if [ "$os" = Darwin ]; then open "$dest/Ink.app"; else nohup "$dest/ink" </dev/null >/dev/null 2>&1 & fi
 }
