@@ -3,9 +3,9 @@
     $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($env:OS -ne 'Windows_NT' -or $arch -ne 'AMD64') { throw 'Ink requires Windows x64. On macOS/Linux use the shell installer.' }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $base = 'https://github.com/anshull-saxena/ink/releases/download/v0.1.0'
+    $base = 'https://github.com/anshull-saxena/ink/releases/download/v0.1.2'
     $parent = Join-Path $env:LOCALAPPDATA 'Programs\Cleanseal'
-    $dest = Join-Path $parent 'Ink-0.1.0'
+    $dest = Join-Path $parent 'Ink-0.1.2'
     if (Test-Path -LiteralPath $dest) { Write-Host "Already installed: $dest"; return }
     $tmp = Join-Path $parent ([guid]::NewGuid().ToString())
     $app = Join-Path $tmp 'app'
@@ -19,7 +19,7 @@
             if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha) { throw "Checksum mismatch for $name. Nothing installed." }
             Expand-Archive -LiteralPath $zip -DestinationPath $app -Force
         }
-        Get-InkArchive 'Windows-x86_64' 'c1e9dc607b5dd7b46b9672d7101906b403bf915fee494c5fc41bf14b7a1db929'
+        Get-InkArchive 'Windows-x86_64' 'd753a4302ed25bc128c62a92958416b62317540e9967b37457d5a04d1078f538'
         Get-InkArchive 'Setup' 'd00176fb7b33e03474998ff35d41656ee248e89cce0a97cfb87025ab3deae42f'
         Move-Item -LiteralPath $app -Destination $dest
         $exe = Join-Path $dest 'Ink.exe'

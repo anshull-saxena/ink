@@ -8,7 +8,7 @@ final class Ink: NSObject, NSApplicationDelegate {
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
   let button = InkButton(frame: NSRect(x: 0, y: 0, width: 72, height: 44))
   private var speech: Speech?
-  private var target: Target?
+  private var target: Destination?
   private var generation = 0
   func applicationDidFinishLaunching(_ note: Notification) {
     do {
@@ -36,8 +36,11 @@ final class Ink: NSObject, NSApplicationDelegate {
     ]
     button.setAccessibilityElement(true)
     button.setAccessibilityRole(.button)
-    button.toolTip = "Hold Fn to dictate · Fn + Space for hands-free · Right-click to quit"
-    button.tap = { [weak self] in self?.event(INK_CLICK) }
+    button.toolTip = "Hold Fn to dictate · Double Fn or Fn + Space for hands-free · Right-click to quit"
+    button.tap = { [weak self] in
+      guard let self else { return }
+      if case .copied = button.state { reset() } else { event(INK_CLICK) }
+    }
     if let screen = NSScreen.main { panel.setFrameOrigin(screen.visibleFrame.origin) }
     panel.contentView = button
     button.watchCorner()
@@ -127,11 +130,9 @@ final class Ink: NSObject, NSApplicationDelegate {
         reset("Shortcut unavailable")
         return
       }
-      guard let field = Target.current() else {
-        reset("Focus a text field")
-        return
-      }
-      target = field
+      let destination = Target.current()
+      if case .secure = destination { reset("Private field"); return }
+      target = destination
       let mic = Speech()
       speech = mic
       mic.meter = { [weak self, weak mic] value in
@@ -164,7 +165,21 @@ final class Ink: NSObject, NSApplicationDelegate {
           self.reset("No speech heard")
           return
         }
-        self.reset(field.insert(text))
+        self.reset()
+        let ticket = self.generation
+        let fallback = { [weak self] in
+          guard let self, self.generation == ticket else { return }
+          if case .secure = Target.current() { self.message("Private field"); return }
+          guard Target.copy(text) else { self.message("Clipboard unavailable"); return }
+          self.button.show(.copied(String(text.prefix(280))))
+          DispatchQueue.main.asyncAfter(deadline: .now() + 6) {
+            if self.generation == ticket { self.button.show(.ready) }
+          }
+        }
+        guard case .editor(let editor) = field, editor.insert(text, unread: fallback) else {
+          fallback()
+          return
+        }
       }
     case INK_CANCEL:
       speech?.stop(cancel: true) { _ in }

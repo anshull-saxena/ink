@@ -23,6 +23,8 @@ jobs:
           swiftc mac/Corner.swift tests/CornerTests.swift -o "$RUNNER_TEMP/corners"
           "$RUNNER_TEMP/corners"
           mac/build.sh && codesign --verify --strict dist/Ink.app
+          swiftc -import-objc-header ink.h tests/FnTests.swift mac/FnGesture.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/fn-tests"
+          "$RUNNER_TEMP/fn-tests"
       - if: runner.os == 'Windows'
         run: |
           rustup target add x86_64-pc-windows-gnu

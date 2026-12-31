@@ -11,16 +11,16 @@ Copy one command into your terminal. It detects your CPU, verifies the downloads
 **macOS** (Apple Silicon or Intel) **or Linux** (X11, x86-64 or ARM64) · Terminal
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.1/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.2/install.sh | sh
 ```
 
 **Windows 10 or 11** (x64) · PowerShell
 
 ```powershell
-irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.0/install.ps1 | iex
+irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.2/install.ps1 | iex
 ```
 
-[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.1) · [Build from source](INSTALL.md)
+[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.2) · [Build from source](INSTALL.md)
 
 **Developer preview.** The binaries are not publisher-signed or notarized. Linux requires an Xorg session and PulseAudio or PipeWire-Pulse. On Debian/Ubuntu the installer may ask for permission to install missing libraries. The full speech-to-editor test used Linux X11; Mac and Windows still need hands-on hardware testing.
 
@@ -47,9 +47,11 @@ Choose **English or Hindi** once, allow microphone access and click into a text 
 
 | Desktop | Hold to talk | Hands-free |
 | --- | --- | --- |
-| macOS | Fn / Globe | Fn + Space |
+| macOS | Fn / Globe | Double Fn or Fn + Space |
 | Windows | Ctrl + Windows | Ctrl + Windows + Space |
 | Linux (X11) | Ctrl + Super | Ctrl + Super + Space |
+
+**Mac:** If no text field is available, Ink copies the full transcript and shows a temporary preview. Paste with ⌘V.
 
 For hands-free, let go and speak. Press the hold shortcut again to finish. You can also click the button to start and stop. **Esc** discards the recording. Right-click the idle button to quit.
 

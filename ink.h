@@ -2,7 +2,7 @@
 #include <stdint.h>
 #include <stdbool.h>
 // All events go to the UI thread. Do not send auto-repeats.
-enum { INK_DOWN=1, INK_UP, INK_HANDS_FREE, INK_CLICK, INK_ESCAPE, INK_RESET };
+enum { INK_DOWN=1, INK_UP, INK_HANDS_FREE, INK_CLICK, INK_ESCAPE, INK_RESET, INK_SHORT_TAP };
 enum { INK_NONE=0, INK_START, INK_FINISH, INK_CANCEL };
 uint8_t ink_event(uint8_t event);
 // Only pass the verified installed pack. Use one serial queue for all decode calls.

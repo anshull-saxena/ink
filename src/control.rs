@@ -29,6 +29,8 @@ impl Control {
         use State::*;
         let (state, action) = match (self.state, event) {
             (Ready, 1) => (Held, Action::Start),
+            // A quick Mac Fn tap reserves the double-tap gesture. Never decode a tap.
+            (Held, 7) => (Ready, Action::Cancel),
             (Held, 2) | (Locked, 1 | 3 | 4) | (Held, 4) => (Finishing, Action::Finish),
             (Ready, 3 | 4) => (Locked, Action::Start),
             (Held, 3) => (Locked, Action::None),

@@ -2,7 +2,7 @@ import Cocoa
 
 enum Display {
   case ready, listening, finishing
-  case error(String)
+  case error(String), copied(String)
 }
 final class InkButton: NSView {
   var tap: (() -> Void)?
@@ -84,11 +84,16 @@ final class InkButton: NSView {
   func show(_ newState: Display) {
     state = newState
     var width: CGFloat = 72
+    var height: CGFloat = 44
     var label = "Start dictation"
     switch state {
     case .ready: break
     case .listening: label = "Stop dictation"
     case .finishing: label = "Finishing dictation"
+    case .copied(let text):
+      width = 310
+      height = 100
+      label = "Copied. " + text
     case .error(let message):
       width = CGFloat(message.count) * 8 + 36
       label = message
@@ -99,7 +104,7 @@ final class InkButton: NSView {
     guard let window, let screen = window.screen ?? NSScreen.main else { return }
     let area = screen.visibleFrame
     hotspot = corner.frame(NSSize(width: 28, height: 28), in: area).insetBy(dx: -8, dy: -8)
-    let size = idle ? NSSize(width: 28, height: 28) : NSSize(width: width, height: 44)
+    let size = idle ? NSSize(width: 28, height: 28) : NSSize(width: width, height: height)
     window.setFrame(corner.frame(size, in: area), display: true)
     if idle {
       window.orderOut(nil)
@@ -136,6 +141,13 @@ final class InkButton: NSView {
       for i in 0..<3 {
         bar(28 + CGFloat(i * 8), 22, 4, 4, NSColor(white: 1 - CGFloat(i) * 0.2, alpha: 1))
       }
+    case .copied(let text):
+      ("Copied  ·  ⌘V to paste" as NSString).draw(at: NSPoint(x: 16, y: 70),
+        withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
+                         .foregroundColor: NSColor(srgbRed: 1, green: 0.51, blue: 0.33, alpha: 1)])
+      (text as NSString).draw(with: NSRect(x: 16, y: 11, width: bounds.width - 32, height: 52),
+        options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
+        attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.white])
     case .error(let text):
       bar(14, 22, 6, 6, .systemRed)
       (text as NSString).draw(

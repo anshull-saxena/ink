@@ -7,13 +7,15 @@
 
 If nothing appears, check the default input and use an ordinary, non-elevated text editor. Desktop shortcuts may conflict. On X11 copy some plain text first if Ink says “Paste unavailable”; rich clipboard formats can prevent insertion. Avoid password fields.
 
+On Mac, tap Fn twice within 400 ms to start hands-free, then press Fn once to finish. Without a writable field, Ink copies the full transcript and shows a six-second preview. Click the preview to dismiss it. Paste with ⌘V. A detected password field blocks dictation instead.
+
 ## Remove Ink
 
 Quit Ink. For a terminal install, delete the app folder and its shortcut:
 
-- Mac: `~/Applications/Ink-0.1.1` (earlier installs: `~/Applications/Ink-0.1.0`)
-- Windows: `%LOCALAPPDATA%\Programs\Cleanseal\Ink-0.1.0` and the Ink shortcut in Start.
-- Linux: `~/.local/share/cleanseal/Ink-0.1.0` and `~/.local/share/applications/in.cleanseal.ink.desktop` (or under `$XDG_DATA_HOME`).
+- Mac: `~/Applications/Ink-0.1.2` (older copies may be under `Ink-0.1.0` or `Ink-0.1.1`)
+- Windows: `%LOCALAPPDATA%\Programs\Cleanseal\Ink-0.1.2` and the Ink shortcut in Start.
+- Linux: `~/.local/share/cleanseal/Ink-0.1.2` and `~/.local/share/applications/in.cleanseal.ink.desktop` (or under `$XDG_DATA_HOME`).
 
 For a source build, delete your local build. Also remove the following installed file. To repeat setup instead, keep the original `Setup` directory beside the executable and relaunch after removing this file.
 
