@@ -1,0 +1,29 @@
+name: Linux release binaries
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      matrix:
+        include:
+          - {os: ubuntu-22.04, arch: x86_64}
+          - {os: ubuntu-22.04-arm, arch: aarch64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends libgtk-3-dev libxi-dev libxtst-dev libpulse-dev
+          cargo test --workspace --locked --offline
+          cargo build --locked --offline --release --lib
+          linux/link.sh
+          ldd dist/ink
+          ! ldd dist/ink | grep 'not found'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ink-linux-${{ matrix.arch }}
+          path: dist/ink
+          if-no-files-found: error
