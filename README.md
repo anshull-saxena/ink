@@ -11,7 +11,7 @@ Copy one command into your terminal. It detects your CPU, verifies the downloads
 **macOS** (Apple Silicon or Intel) **or Linux** (X11, x86-64 or ARM64) · Terminal
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.3/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/927b2e815eb66223e9d263e545bb5cdad141b038/install.sh | sh
 ```
 
 **Windows 10 or 11** (x64) · PowerShell
