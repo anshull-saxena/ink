@@ -6,12 +6,12 @@ fail() { printf 'Ink: %s\n' "$*" >&2; exit 1; }
 os=$(uname -s); cpu=$(uname -m)
 case "$os:$cpu" in
   Darwin:arm64|Darwin:x86_64)
-    pkg=macOS; hash=c45b76452167b996a71ef1c623cf54c491731c443e4902e676f054aa5a4fe30f
+    pkg=macOS; hash=bf5e6a7bc915d39c3b48bf82227bb26e95e71fca2717cb16b85dd68ad7c03ffc
     parent="$HOME/Applications" ;;
   Linux:x86_64|Linux:aarch64|Linux:arm64)
     case $cpu in
-      x86_64) pkg=Linux-x86_64; hash=10cdbc378af6e4d6f436783b11ab39eb5407a58094c5b82318842418f47d76dd ;;
-      *) pkg=Linux-aarch64; hash=f4ffacbe3d4a7e28d816a904cbb52c7b0269b67e0d74331b9ec49db5983ec02c ;;
+      x86_64) pkg=Linux-x86_64; hash=88cd495a0a1accf1df2a4a35cdcb6a74a8dc3887e86c7ef7ce1475141ef85fd1 ;;
+      *) pkg=Linux-aarch64; hash=986b542e2d5c686ab63b1bbdc8d42ce04d17a2db196024377d86bc2b876b1662 ;;
     esac
     [ "${XDG_SESSION_TYPE:-}" != wayland ] && [ -n "${DISPLAY:-}" ] || fail 'Use an X11 desktop, not Wayland or a headless session.'
     parent="${XDG_DATA_HOME:-$HOME/.local/share}/cleanseal"

@@ -19,7 +19,7 @@
             if ((Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash -ne $sha) { throw "Checksum mismatch for $name. Nothing installed." }
             Expand-Archive -LiteralPath $zip -DestinationPath $app -Force
         }
-        Get-InkArchive 'Windows-x86_64' 'd15fa6935cef9c139c032e0e5017b4a1454f02d435da2e6269742032ac76dc3c'
+        Get-InkArchive 'Windows-x86_64' 'cdb1e8a03a81a25d376152e264fb7089bb4f16e06eff8f3e0a26484fac3fba29'
         Get-InkArchive 'Setup' 'd00176fb7b33e03474998ff35d41656ee248e89cce0a97cfb87025ab3deae42f'
         Move-Item -LiteralPath $app -Destination $dest
         $exe = Join-Path $dest 'Ink.exe'
