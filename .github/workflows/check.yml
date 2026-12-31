@@ -22,6 +22,8 @@ jobs:
         run: |
           swiftc mac/Corner.swift tests/CornerTests.swift -o "$RUNNER_TEMP/corners"
           "$RUNNER_TEMP/corners"
+          swiftc mac/EdgeWave.swift tests/WaveTests.swift -o "$RUNNER_TEMP/wave"
+          "$RUNNER_TEMP/wave"
           mac/build.sh && codesign --verify --strict dist/Ink.app
           swiftc -import-objc-header ink.h tests/FnTests.swift mac/FnGesture.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/fn-tests"
           "$RUNNER_TEMP/fn-tests"

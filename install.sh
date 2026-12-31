@@ -1,12 +1,12 @@
 #!/bin/sh
 # Install today's pinned release per user. Never run this script as root.
 set -eu
-base=https://github.com/anshull-saxena/ink/releases/download/v0.1.2
+base=https://github.com/anshull-saxena/ink/releases/download/v0.1.3
 fail() { printf 'Ink: %s\n' "$*" >&2; exit 1; }
 os=$(uname -s); cpu=$(uname -m)
 case "$os:$cpu" in
   Darwin:arm64|Darwin:x86_64)
-    pkg=macOS; hash=89b0e1fb5f892c3391a09cf294d55c68b5a0dd395f3e2b8892cca326c09d30ad
+    pkg=macOS; hash=f0690ccfa4f3da389069d1bbd52af011a61feb55fb77110d6760c55078e39b69
     parent="$HOME/Applications" ;;
   Linux:x86_64|Linux:aarch64|Linux:arm64)
     case $cpu in

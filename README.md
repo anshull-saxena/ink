@@ -11,7 +11,7 @@ Copy one command into your terminal. It detects your CPU, verifies the downloads
 **macOS** (Apple Silicon or Intel) **or Linux** (X11, x86-64 or ARM64) · Terminal
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.2/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.3/install.sh | sh
 ```
 
 **Windows 10 or 11** (x64) · PowerShell
@@ -20,7 +20,7 @@ curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.2/install.s
 irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.2/install.ps1 | iex
 ```
 
-[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.2) · [Build from source](INSTALL.md)
+[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.3) · [Build from source](INSTALL.md)
 
 **Developer preview.** The binaries are not publisher-signed or notarized. Linux requires an Xorg session and PulseAudio or PipeWire-Pulse. On Debian/Ubuntu the installer may ask for permission to install missing libraries. The full speech-to-editor test used Linux X11; Mac and Windows still need hands-on hardware testing.
 
@@ -43,7 +43,7 @@ For teams handling private conversations, the goal is local processing on ordina
 
 ## First dictation
 
-Choose **English or Hindi** once, allow microphone access and click into a text field. On Mac, enable Ink under **Privacy & Security → Accessibility**. Hold Fn or hover just above the Dock at bottom right. Drag the mic to choose a corner. It hides when idle. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)
+Choose **English or Hindi** once, allow microphone access and click into a text field. On Mac, enable Ink under **Privacy & Security → Accessibility**. Look for a faint vertical line on the right edge near the bottom. Drag it to another corner, click it, or hold Fn. It brightens into a flowing orange waveform while recording. Ink temporarily disables the macOS Globe action while its shortcut is active and restores it on quit. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)
 
 | Desktop | Hold to talk | Hands-free |
 | --- | --- | --- |

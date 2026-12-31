@@ -7,26 +7,45 @@ enum Display {
 final class InkButton: NSView {
   var tap: (() -> Void)?
   var state: Display = .ready { didSet { needsDisplay = true } }
-  var history: UInt64 = 0 { didSet { needsDisplay = true } }
-  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+  private var wave = EdgeWave()
+  private var stopFrames: (() -> Void)?
+  private var hovered = false
   private var corner = Corner(saved: UserDefaults.standard.integer(forKey: "corner"))
   private var press: NSPoint?
   private var dragging = false
-  private var monitor: Any?
-  private var pending: DispatchWorkItem?
-  private var hotspot = NSRect.zero
   private var idle: Bool { if case .ready = state { return true }; return false }
+  override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 
+  func receive(_ history: UInt64) {
+    guard case .listening = state else { return }
+    wave.receive(history, now: CACurrentMediaTime())
+    if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+      wave.settle()
+      needsDisplay = true
+      return
+    }
+    guard stopFrames == nil else { return }
+    if #available(macOS 14, *) {
+      let link = displayLink(target: self, selector: #selector(tick))
+      link.add(to: .main, forMode: .common)
+      stopFrames = { link.invalidate() }
+    } else {
+      let timer = Timer(timeInterval: 1.0 / 60, repeats: true) { [weak self] _ in self?.tick() }
+      RunLoop.main.add(timer, forMode: .common)
+      stopFrames = { timer.invalidate() }
+    }
+  }
+  @objc private func tick() {
+    wave.step(CACurrentMediaTime())
+    needsDisplay = true
+    if !wave.moving { stopFrames?(); stopFrames = nil }
+  }
   func reveal() {
-    pending?.cancel(); pending = nil
-    window?.orderFrontRegardless()
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.updateHover() }
+    guard idle else { return }
+    window?.alphaValue = 1
+    DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in self?.fade() }
   }
   func watchCorner() {
-    // No transparent panel or idle timer: reappear only after a deliberate hover.
-    monitor = NSEvent.addGlobalMonitorForEvents(matching: .mouseMoved) { [weak self] _ in
-      self?.updateHover()
-    }
     NotificationCenter.default.addObserver(self, selector: #selector(relayout),
       name: NSApplication.didChangeScreenParametersNotification, object: nil)
   }
@@ -36,21 +55,13 @@ final class InkButton: NSView {
     for area in trackingAreas { removeTrackingArea(area) }
     addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited], owner: self))
   }
-  override func mouseExited(with event: NSEvent) { updateHover() }
-  private func updateHover() {
-    guard idle, press == nil, let window else { return }
-    let inside = hotspot.contains(NSEvent.mouseLocation)
-    if inside == window.isVisible {
-      pending?.cancel(); pending = nil
-    } else if pending == nil {
-      let work = DispatchWorkItem { [weak self] in
-        guard let self else { return }
-        pending = nil
-        guard idle, press == nil, hotspot.contains(NSEvent.mouseLocation) == inside else { return }
-        if inside { window.orderFrontRegardless() } else { window.orderOut(nil) }
-      }
-      pending = work
-      DispatchQueue.main.asyncAfter(deadline: .now() + (inside ? 0.25 : 0.15), execute: work)
+  override func mouseEntered(with event: NSEvent) { hovered = true; fade() }
+  override func mouseExited(with event: NSEvent) { hovered = false; fade() }
+  private func fade() {
+    needsDisplay = true
+    NSAnimationContext.runAnimationGroup { context in
+      context.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.18
+      window?.animator().alphaValue = idle && !hovered && !dragging ? 0.38 : 1
     }
   }
   override func mouseDown(with event: NSEvent) { press = NSEvent.mouseLocation }
@@ -58,7 +69,7 @@ final class InkButton: NSView {
     guard idle, let press else { return }
     let p = NSEvent.mouseLocation
     if hypot(p.x - press.x, p.y - press.y) > 4 { dragging = true }
-    if dragging { window?.setFrameOrigin(NSPoint(x: p.x - 14, y: p.y - 14)) }
+    if dragging { window?.setFrameOrigin(NSPoint(x: p.x - bounds.midX, y: p.y - bounds.midY)) }
   }
   override func mouseUp(with event: NSEvent) {
     guard press != nil else { return }
@@ -69,7 +80,7 @@ final class InkButton: NSView {
       if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }) {
         corner = Corner(nearest: point, in: screen.visibleFrame)
         UserDefaults.standard.set(corner.saved, forKey: "corner")
-        window?.setFrame(corner.frame(bounds.size, in: screen.visibleFrame), display: false)
+        window?.setFrame(corner.edgeFrame(bounds.size, in: screen.visibleFrame), display: false)
       }
       show(.ready)
     } else { tap?() }
@@ -83,64 +94,69 @@ final class InkButton: NSView {
   }
   func show(_ newState: Display) {
     state = newState
-    var width: CGFloat = 72
-    var height: CGFloat = 44
+    var width: CGFloat = 28
+    var height: CGFloat = 108
     var label = "Start dictation"
     switch state {
-    case .ready: break
+    case .ready: width = 10; height = 60
     case .listening: label = "Stop dictation"
-    case .finishing: label = "Finishing dictation"
+    case .finishing: width = 10; height = 60; label = "Finishing dictation"
     case .copied(let text):
       width = 310
       height = 100
       label = "Copied. " + text
     case .error(let message):
+      height = 44
       width = CGFloat(message.count) * 8 + 36
       label = message
     }
     setAccessibilityLabel(label)
-    pending?.cancel(); pending = nil
+    stopFrames?(); stopFrames = nil
+    wave = EdgeWave()
     press = nil; dragging = false
     guard let window, let screen = window.screen ?? NSScreen.main else { return }
     let area = screen.visibleFrame
-    hotspot = corner.frame(NSSize(width: 28, height: 28), in: area).insetBy(dx: -8, dy: -8)
-    let size = idle ? NSSize(width: 28, height: 28) : NSSize(width: width, height: height)
-    window.setFrame(corner.frame(size, in: area), display: true)
-    if idle {
-      window.orderOut(nil)
-      updateHover()
-    } else { window.orderFrontRegardless() }
+    let frame = corner.edgeFrame(NSSize(width: width, height: height), in: area)
+    window.setFrame(frame, display: true)
+    hovered = frame.contains(NSEvent.mouseLocation)
+    window.alphaValue = idle && !hovered ? 0.38 : 1
+    window.orderFrontRegardless()
+    fade()
+  }
+  private func drawEdge(_ orange: NSColor) {
+    let live: Bool
+    if case .listening = state { live = true } else { live = false }
+    let length: CGFloat = live ? 96 : (idle ? 46 : 28)
+    let path = NSBezierPath()
+    path.lineCapStyle = .round
+    path.lineJoinStyle = .round
+    for i in 0...48 {
+      let u = CGFloat(i) / 48
+      let inset: CGFloat = 4 + (live ? 18 * wave.displacement(u) : 0)
+      let point = NSPoint(x: corner.right ? bounds.width - inset : inset,
+                          y: bounds.midY + (u - 0.5) * length)
+      if i == 0 { path.move(to: point) } else { path.line(to: point) }
+    }
+    // A translucent hairline keeps the trace legible against both paper and dark glass.
+    path.lineWidth = idle ? 4 : 5
+    NSColor.white.withAlphaComponent(idle ? 0.85 : 0.6).setStroke()
+    path.stroke()
+    path.lineWidth = idle ? 2.5 : 3
+    (idle && !hovered ? NSColor(white: 0.06, alpha: 1) : orange).setStroke()
+    path.stroke()
   }
   override func draw(_ dirtyRect: NSRect) {
+    NSColor.clear.setFill()
+    bounds.fill(using: .copy)
+    let orange = NSColor(srgbRed: 1, green: 75 / 255, blue: 19 / 255, alpha: 1)
+    switch state {
+    case .ready, .listening, .finishing: drawEdge(orange); return
+    default: break
+    }
     NSColor(srgbRed: 11 / 255, green: 12 / 255, blue: 14 / 255, alpha: 1).setFill()
     NSBezierPath(roundedRect: bounds, xRadius: idle ? 14 : 12, yRadius: idle ? 14 : 12).fill()
-    let orange = NSColor(srgbRed: 1, green: 75 / 255, blue: 19 / 255, alpha: 1)
-    func bar(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ color: NSColor = .white) {
-      color.setFill()
-      NSBezierPath(
-        roundedRect: NSRect(x: x - w / 2, y: y - h / 2, width: w, height: h), xRadius: w / 2,
-        yRadius: w / 2
-      ).fill()
-    }
     switch state {
-    case .ready:
-      let image =
-        NSImage(systemSymbolName: "mic.fill", accessibilityDescription: nil)!.copy() as! NSImage
-      image.isTemplate = false
-      image.lockFocus()
-      NSColor.white.set()
-      NSRect(origin: .zero, size: image.size).fill(using: .sourceAtop)
-      image.unlockFocus()
-      image.draw(in: NSRect(x: 8, y: 6, width: 12, height: 16))
-    case .listening:
-      for i in 0..<15 {
-        let amplitude = (history >> ((14 - i) * 4)) & 15
-        bar(11.5 + CGFloat(i) * 3.5, 22, 2.5, 3 + 1.6 * CGFloat(amplitude), i == 7 ? orange : .white)
-      }
-    case .finishing:
-      for i in 0..<3 {
-        bar(28 + CGFloat(i * 8), 22, 4, 4, NSColor(white: 1 - CGFloat(i) * 0.2, alpha: 1))
-      }
+    case .ready, .listening, .finishing: break
     case .copied(let text):
       ("Copied  ·  ⌘V to paste" as NSString).draw(at: NSPoint(x: 16, y: 70),
         withAttributes: [.font: NSFont.systemFont(ofSize: 13, weight: .semibold),
@@ -149,7 +165,8 @@ final class InkButton: NSView {
         options: [.usesLineFragmentOrigin, .truncatesLastVisibleLine],
         attributes: [.font: NSFont.systemFont(ofSize: 14), .foregroundColor: NSColor.white])
     case .error(let text):
-      bar(14, 22, 6, 6, .systemRed)
+      orange.setFill()
+      NSBezierPath(ovalIn: NSRect(x: 11, y: 19, width: 6, height: 6)).fill()
       (text as NSString).draw(
         at: NSPoint(x: 27, y: 14),
         withAttributes: [

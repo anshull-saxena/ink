@@ -13,7 +13,13 @@ import Cocoa
     mic.show(.copied(String(text.prefix(280))))
     precondition(panel.frame.width == 310 && panel.frame.height == 100 && panel.isVisible)
     mic.show(.ready)
-    precondition(!panel.isVisible)
+    precondition(panel.isVisible && panel.frame.width == 10)
+    mic.show(.listening)
+    mic.receive(0x123abffe7212100)
+    RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+    precondition(panel.frame.width == 28 && panel.alphaValue == 1)
+    mic.show(.ready)
+    precondition(panel.isVisible && panel.frame.width == 10)
     _ = app
   }
 }

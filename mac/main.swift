@@ -3,14 +3,27 @@ import Cocoa
 
 final class Ink: NSObject, NSApplicationDelegate {
   let keys = Keys()
+  private let globe = GlobeAction()
+  private var termination: DispatchSourceSignal?
+  func applicationWillTerminate(_ note: Notification) { globe.restore() }
   let panel = NSPanel(
-    contentRect: NSRect(x: 0, y: 0, width: 72, height: 44),
+    contentRect: NSRect(x: 0, y: 0, width: 10, height: 60),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
-  let button = InkButton(frame: NSRect(x: 0, y: 0, width: 72, height: 44))
+  let button = InkButton(frame: NSRect(x: 0, y: 0, width: 10, height: 60))
   private var speech: Speech?
   private var target: Destination?
   private var generation = 0
   func applicationDidFinishLaunching(_ note: Notification) {
+    // Only one process may own the Globe action and the microphone shortcut.
+    if let id = Bundle.main.bundleIdentifier,
+      NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: {
+        $0.processIdentifier != getpid() && !$0.isTerminated
+      }) { NSApp.terminate(nil); return }
+    globe.recover()
+    signal(SIGTERM, SIG_IGN)
+    termination = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+    termination?.setEventHandler { NSApp.terminate(nil) }
+    termination?.resume()
     do {
       guard try Setup.load() else {
         NSApp.terminate(nil)
@@ -26,6 +39,7 @@ final class Ink: NSObject, NSApplicationDelegate {
       return
     }
     NSApp.setActivationPolicy(.accessory)
+    panel.hasShadow = false
     panel.hidesOnDeactivate = false
     panel.isFloatingPanel = true
     panel.level = .floating
@@ -76,10 +90,16 @@ final class Ink: NSObject, NSApplicationDelegate {
       if checks >= 120 { timer.invalidate(); self?.accessTimer = nil }
     }
   }
+  private func installShortcut() -> Bool {
+    if keys.tap != nil { return true }
+    guard keys.install() else { return false }
+    if !globe.acquire() { message("Set Globe to Do Nothing in Keyboard") }
+    return true
+  }
   @objc private func refreshAccess() {
     guard keys.tap == nil, AXIsProcessTrusted() else { return }
     let waiting = accessTimer != nil
-    if keys.install() {
+    if installShortcut() {
       accessTimer?.invalidate(); accessTimer = nil
       if waiting && speech == nil && target == nil { message("Ready · Hold Fn") }
     }
@@ -126,7 +146,7 @@ final class Ink: NSObject, NSApplicationDelegate {
         settings("Accessibility")
         return
       }
-      if !keys.install() && input != INK_CLICK {
+      if !installShortcut() && input != INK_CLICK {
         reset("Shortcut unavailable")
         return
       }
@@ -136,7 +156,7 @@ final class Ink: NSObject, NSApplicationDelegate {
       let mic = Speech()
       speech = mic
       mic.meter = { [weak self, weak mic] value in
-        if let mic, self?.speech === mic { self?.button.history = value }
+        if let mic, self?.speech === mic { self?.button.receive(value) }
       }
       mic.failed = { [weak self, weak mic] in
         if let mic, self?.speech === mic {
@@ -144,7 +164,6 @@ final class Ink: NSObject, NSApplicationDelegate {
           self?.message("Audio interrupted")
         }
       }
-      button.history = 0
       button.show(.listening)
       do { try mic.start() } catch { reset("Microphone unavailable") }
     case INK_FINISH:
@@ -155,7 +174,7 @@ final class Ink: NSObject, NSApplicationDelegate {
       speech = nil
       button.show(.finishing)
       let id = generation
-      mic.stop(cancel: false) { text in
+      mic.stop(cancel: false) { [self] text in
         guard self.generation == id else { return }
         guard let text else {
           self.reset("Audio interrupted")
