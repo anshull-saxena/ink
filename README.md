@@ -1,21 +1,32 @@
-<p align="center"><img src="docs/icon.png" width="96" height="96" alt=""></p>
-<h1 align="center">Ink</h1>
-<p align="center">
-  <b>Speak where you’d type.</b><br>
-  Hold a key, say a sentence, and release. Ink puts the words at your cursor.<br>
-  A small, offline dictation app by <a href="https://cleanseal.in">Cleanseal</a>.
-</p>
-<p align="center">
-  <a href="INSTALL.md">Install</a> · <a href="docs/setup.md">First run</a> · <a href="PERFORMANCE.md">Benchmarks</a> · <a href="docs/privacy-and-safety.md">Privacy</a> · <a href="#help-build-it">Help build it</a>
-</p>
-<p align="center">
-  <img src="docs/demo.gif" width="760" alt="Ink’s orange waveform responds to speech. The message field fills when the keys are released."><br>
-  <sub>Linux X11. Actual button and text field, cropped onto a title card. Synthetic voice through a virtual microphone.</sub>
-</p>
+![You speak. Ink types. Offline dictation for Mac, Windows and Linux.](docs/ink.jpg)
 
-## Try it
+# Ink by [Cleanseal](https://cleanseal.in)
 
-[Build Ink](INSTALL.md) and choose **English or Hindi** on first launch. Click into a message, document or prompt. Keep the cursor there until the text appears.
+Hold a shortcut, speak, and release. Ink types at your cursor. The waveform shows the last 600 ms of your voice. Your audio stays on your computer.
+
+## Install Ink
+
+Copy one command into your terminal. It detects your CPU, verifies the downloads and opens Ink. No Rust, Git or account needed.
+
+**macOS** (Apple Silicon or Intel) **or Linux** (X11, x86-64 or ARM64) · Terminal
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.0/install.sh | sh
+```
+
+**Windows 10 or 11** (x64) · PowerShell
+
+```powershell
+irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.0/install.ps1 | iex
+```
+
+[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.0) · [Build from source](INSTALL.md)
+
+**Developer preview.** The binaries are not publisher-signed or notarized. Linux requires an Xorg session and PulseAudio or PipeWire-Pulse. On Debian/Ubuntu the installer may ask for permission to install missing libraries. The full speech-to-editor test used Linux X11; Mac and Windows still need hands-on hardware testing.
+
+## First dictation
+
+Choose **English or Hindi** once, allow microphone access and click into a text field. On Mac, also grant Accessibility and reopen Ink. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)
 
 | Desktop | Hold to talk | Hands-free |
 | --- | --- | --- |
@@ -25,7 +36,13 @@
 
 For hands-free, let go and speak. Press the hold shortcut again to finish. You can also click the button to start and stop. **Esc** discards the recording. Right-click the idle button to quit.
 
-**Developer preview.** Mac Apple Silicon, Windows x64 and Linux ARM64 builds have been produced. The complete microphone-to-editor path was tested on Linux X11 in a virtual desktop. Native Windows and Mac microphone, shortcut and editor compatibility still need hands-on testing. No signed installer or native Wayland support yet.
+<details>
+<summary>Watch a real dictation on Linux</summary>
+
+![Ink’s 15 bars scroll with the speaker’s voice, then the sentence appears in the text field.](docs/demo.gif)
+
+Actual X11 button and text field, cropped onto a title card. Synthetic speech through a virtual microphone.
+</details>
 
 ## What’s in the button?
 

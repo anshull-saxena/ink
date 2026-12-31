@@ -9,7 +9,13 @@ If nothing appears, check the default input and use an ordinary, non-elevated te
 
 ## Remove Ink
 
-Quit, delete your local build, and remove the following installed file. To repeat setup instead, keep the original `Setup` directory beside the executable and relaunch after removing this file.
+Quit Ink. For a terminal install, delete the app folder and its shortcut:
+
+- Mac: `~/Applications/Ink-0.1.0`
+- Windows: `%LOCALAPPDATA%\Programs\Cleanseal\Ink-0.1.0` and the Ink shortcut in Start.
+- Linux: `~/.local/share/cleanseal/Ink-0.1.0` and `~/.local/share/applications/in.cleanseal.ink.desktop` (or under `$XDG_DATA_HOME`).
+
+For a source build, delete your local build. Also remove the following installed file. To repeat setup instead, keep the original `Setup` directory beside the executable and relaunch after removing this file.
 
 | Platform | Installed file |
 | --- | --- |
