@@ -38,25 +38,60 @@ final class Ink: NSObject, NSApplicationDelegate {
     button.setAccessibilityRole(.button)
     button.toolTip = "Hold Fn to dictate · Fn + Space for hands-free · Right-click to quit"
     button.tap = { [weak self] in self?.event(INK_CLICK) }
+    if let screen = NSScreen.main { panel.setFrameOrigin(screen.visibleFrame.origin) }
     panel.contentView = button
+    button.watchCorner()
     button.show(.ready)
-    panel.orderFrontRegardless()
     keys.handle = { [weak self] input in
       guard let self else { return false }
       if input == INK_ESCAPE && speech == nil && target == nil { return false }
       DispatchQueue.main.async { self.event(input) }
       return true
     }
-    let options =
-      [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-    if AXIsProcessTrustedWithOptions(options) {
-      _ = keys.install()
-    } else {
-      message("Allow Accessibility, then reopen")
-    }
+    NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(refreshAccess),
+      name: NSWorkspace.didActivateApplicationNotification, object: nil)
     if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
-      AVCaptureDevice.requestAccess(for: .audio) { _ in }
+      AVCaptureDevice.requestAccess(for: .audio) { _ in
+        DispatchQueue.main.async { self.prepareAccess() }
+      }
+    } else { prepareAccess() }
+  }
+  private var accessTimer: Timer?
+  private func prepareAccess() {
+    if !AXIsProcessTrusted() {
+      let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+      _ = AXIsProcessTrustedWithOptions(options)
+      awaitAccess()
+    } else { refreshAccess() }
+  }
+  private func awaitAccess() {
+    guard accessTimer == nil else { return }
+    var checks = 0
+    accessTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+      checks += 1
+      self?.refreshAccess()
+      if checks >= 120 { timer.invalidate(); self?.accessTimer = nil }
     }
+  }
+  @objc private func refreshAccess() {
+    guard keys.tap == nil, AXIsProcessTrusted() else { return }
+    let waiting = accessTimer != nil
+    if keys.install() {
+      accessTimer?.invalidate(); accessTimer = nil
+      if waiting && speech == nil && target == nil { message("Ready · Hold Fn") }
+    }
+  }
+  private func settings(_ pane: String) {
+    if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + pane) {
+      NSWorkspace.shared.open(url)
+    }
+  }
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+    if speech == nil && target == nil {
+      if !AXIsProcessTrusted() { awaitAccess(); settings("Accessibility") }
+      else { button.reveal() }
+    }
+    return false
   }
   func message(_ text: String) {
     generation += 1
@@ -78,14 +113,20 @@ final class Ink: NSObject, NSApplicationDelegate {
     case INK_START:
       generation += 1
       guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
-        reset("Mic access needed")
+        reset("Allow Ink under Microphone")
+        settings("Microphone")
         return
       }
       guard AXIsProcessTrusted() else {
-        reset("Accessibility needed")
+        reset("Allow Ink under Accessibility")
+        awaitAccess()
+        settings("Accessibility")
         return
       }
-      _ = keys.install()
+      if !keys.install() && input != INK_CLICK {
+        reset("Shortcut unavailable")
+        return
+      }
       guard let field = Target.current() else {
         reset("Focus a text field")
         return

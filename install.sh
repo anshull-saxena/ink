@@ -1,12 +1,12 @@
 #!/bin/sh
 # Install today's pinned release per user. Never run this script as root.
 set -eu
-base=https://github.com/anshull-saxena/ink/releases/download/v0.1.0
+base=https://github.com/anshull-saxena/ink/releases/download/v0.1.1
 fail() { printf 'Ink: %s\n' "$*" >&2; exit 1; }
 os=$(uname -s); cpu=$(uname -m)
 case "$os:$cpu" in
   Darwin:arm64|Darwin:x86_64)
-    pkg=macOS; hash=8dfa19421b0083bfe64961bc1aac24236693520d82aeb823c5a88696f649bec8
+    pkg=macOS; hash=3356cd5f308325d6856119a7800c240a86522639e3e070f20ba28b113a3c3c6e
     parent="$HOME/Applications" ;;
   Linux:x86_64|Linux:aarch64|Linux:arm64)
     case $cpu in
@@ -27,6 +27,7 @@ case "$os:$cpu" in
 esac
 mkdir -p "$parent"
 dest="$parent/Ink-0.1.0"
+if [ "$os" = Darwin ]; then dest="$parent/Ink-0.1.1"; fi
 launch() {
   if [ "$os" = Darwin ]; then open "$dest/Ink.app"; else nohup "$dest/ink" </dev/null >/dev/null 2>&1 & fi
 }

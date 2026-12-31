@@ -19,7 +19,10 @@ jobs:
       - name: Verify both installer packs
         run: python3 Scripts/packs.py --fetch
       - if: runner.os == 'macOS'
-        run: mac/build.sh && codesign --verify --strict dist/Ink.app
+        run: |
+          swiftc mac/Corner.swift tests/CornerTests.swift -o "$RUNNER_TEMP/corners"
+          "$RUNNER_TEMP/corners"
+          mac/build.sh && codesign --verify --strict dist/Ink.app
       - if: runner.os == 'Windows'
         run: |
           rustup target add x86_64-pc-windows-gnu
