@@ -6,7 +6,40 @@ pub struct Dictation<'a> {
     lang: String,
     elapsed: usize,
     quiet: usize,
+    text: Joiner,
+}
+// Words that only take a capital because the recognizer was restarted before them.
+const LINKS: [&str; 24] = [
+    "And", "But", "Or", "So", "Because", "With", "Until", "To", "Of", "In", "On", "At", "For", "From",
+    "By", "As", "If", "Then", "Than", "That", "Which", "Who", "When", "While",
+];
+#[derive(Default)]
+struct Joiner {
     text: String,
+    // The last words were cut off by us, not ended by the speaker.
+    seam: bool,
+}
+impl Joiner {
+    fn add(&mut self, word: &str, join: bool) {
+        if !join && !self.text.is_empty() {
+            self.text.push(' ');
+        }
+        let cut = std::mem::take(&mut self.seam) && !join;
+        if cut && LINKS.contains(&word.trim_end_matches([',', '.'])) {
+            self.text.push_str(&word.to_lowercase());
+        } else {
+            self.text.push_str(word);
+        }
+    }
+    // The recognizer closes an unfinished sentence with an ellipsis. The speaker never paused there.
+    fn cut(&mut self) {
+        let kept = self.text.trim_end_matches(['.', '…']).len();
+        let end = &self.text[kept..];
+        if end.contains('…') || end.len() >= 3 {
+            self.text.truncate(kept);
+            self.seam = true;
+        }
+    }
 }
 impl<'a> Dictation<'a> {
     pub fn new(model: &'a Models, language: &str) -> Result<Self, String> {
@@ -20,7 +53,7 @@ impl<'a> Dictation<'a> {
             lang: language.to_owned(),
             elapsed: 0,
             quiet: 0,
-            text: String::new(),
+            text: Joiner::default(),
         })
     }
     // Partials measure responsiveness, but only committed words may reach the caret.
@@ -31,10 +64,7 @@ impl<'a> Dictation<'a> {
                 Event::Commit(words) => {
                     for word in words {
                         heard = true;
-                        if !word.join && !self.text.is_empty() {
-                            self.text.push(' ');
-                        }
-                        self.text.push_str(&word.text);
+                        self.text.add(&word.text, word.join);
                     }
                 }
                 Event::Partial { open, tail } => heard |= !open.is_empty() || !tail.is_empty(),
@@ -65,6 +95,7 @@ impl<'a> Dictation<'a> {
                 if let Ok(next) = Session::new(self.model, &self.lang, options) {
                     let events = self.session.finish();
                     heard |= self.collect(events);
+                    self.text.cut();
                     self.session = next;
                     self.elapsed = 0;
                     self.quiet = 0;
@@ -76,10 +107,32 @@ impl<'a> Dictation<'a> {
     pub fn finish(mut self) -> String {
         let events = self.session.finish();
         self.collect(events);
-        self.text
+        self.text.text
     }
 }
 
 mod bridge;
 mod control;
 mod bar;
+
+#[cfg(test)]
+mod tests {
+    use super::Joiner;
+    fn run(parts: &[&str]) -> String {
+        let mut all = Joiner::default();
+        for (i, part) in parts.iter().enumerate() {
+            if i > 0 {
+                all.cut();
+            }
+            part.split(' ').for_each(|w| all.add(w, false));
+        }
+        all.text
+    }
+    #[test]
+    fn cuts_leave_no_trace() {
+        assert_eq!(run(&["was empty...", "And our"]), "was empty and our");
+        assert_eq!(run(&["with rice…", "London is"]), "with rice London is");
+        assert_eq!(run(&["old office.", "Until then"]), "old office. Until then");
+        assert_eq!(run(&["wait..."]), "wait...");
+    }
+}

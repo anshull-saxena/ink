@@ -11,11 +11,15 @@
 // Only the UI thread reads user input. Audio and inference have one worker.
 enum { KEY = WM_APP + 1, DONE, LEVEL, REST = 1, INSERT = 2, FRAME = 3 };
 static HWND panel, front, field;
-static bool active, finishing, canceled;
+static bool active, finishing, canceled, broken;
 static volatile LONG stop;
 static char *pending;
 static const WCHAR *notice;
 static int waits;
+// Where the last words went, and whether a key was pressed since.
+static HWND last_field;
+static bool typed = true;
+static void redraw(const WCHAR *s);
 #include "guide.h"
 #include "setup.h"
 static InkBar edge;
@@ -23,6 +27,7 @@ static unsigned char level;
 static ULONGLONG last;
 static bool animating;
 static double scale;
+static HFONT font;
 static void redraw(const WCHAR *s) {
   notice = s;
   KillTimer(panel, REST);
@@ -36,7 +41,7 @@ static void redraw(const WCHAR *s) {
     level = 0;
   }
   edge = ink_bar(edge, ink_mode(), level, 0);
-  int width = (int)((s ? 240 : 10) * scale),
+  int width = (int)((s ? 250 : 10) * scale),
       height = (int)((s ? 44 : 78) * scale);
   SetLayeredWindowAttributes(panel, RGB(1, 2, 3), s || active ? 255 : 46,
                              LWA_COLORKEY | LWA_ALPHA);
@@ -57,6 +62,7 @@ static void paint(void) {
     FillRect(dc, &r, GetStockObject(DC_BRUSH));
     SetTextColor(dc, RGB(255, 255, 255));
     SetBkMode(dc, TRANSPARENT);
+    SelectObject(dc, font);
     DrawTextW(dc, notice, -1, &r, DT_SINGLELINE | DT_VCENTER | DT_CENTER);
   } else {
     SetDCBrushColor(dc, RGB(1, 2, 3));
@@ -86,6 +92,31 @@ static bool modified(void) {
           GetAsyncKeyState(VK_RWIN)) &
          0x8000;
 }
+static bool press(INPUT *events, UINT count) {
+  return front == GetForegroundWindow() && field == focus(front) &&
+         !modified() && SendInput(count, events, sizeof(INPUT)) == count;
+}
+// Words that couldn't be typed are never thrown away.
+static bool keep(const char *s) {
+  int n = MultiByteToWideChar(CP_UTF8, 0, s, -1, NULL, 0);
+  HGLOBAL memory = n > 1 ? GlobalAlloc(GMEM_MOVEABLE, n * sizeof(WCHAR)) : NULL;
+  if (!memory)
+    return false;
+  MultiByteToWideChar(CP_UTF8, 0, s, -1, GlobalLock(memory), n);
+  GlobalUnlock(memory);
+  // Another app may have the clipboard open for a moment.
+  for (int i = 0; i < 10; i++, Sleep(20))
+    if (OpenClipboard(panel)) {
+      EmptyClipboard();
+      bool ok = SetClipboardData(CF_UNICODETEXT, memory) != NULL;
+      CloseClipboard();
+      if (ok)
+        return true;
+      break;
+    }
+  GlobalFree(memory);
+  return false;
+}
 static bool insert(const char *s) {
   int n = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, s, -1, NULL, 0);
   if (n <= 1 || n > 1000000)
@@ -98,6 +129,16 @@ static bool insert(const char *s) {
     return false;
   }
   bool ok = true;
+  // Two dictations in a row need a space between them. The low bit says that the
+  // mouse was clicked since we last asked.
+  bool clicked = GetAsyncKeyState(VK_LBUTTON) & 1;
+  if (last_field == field && !typed && !clicked && !wcschr(L",.!?;:)", *buf)) {
+    INPUT space[2] = {{.type = INPUT_KEYBOARD}, {.type = INPUT_KEYBOARD}};
+    space[0].ki.wScan = space[1].ki.wScan = L' ';
+    space[0].ki.dwFlags = KEYEVENTF_UNICODE;
+    space[1].ki.dwFlags = KEYEVENTF_UNICODE | KEYEVENTF_KEYUP;
+    ok = press(space, 2);
+  }
   for (int pos = 0; pos < n - 1 && ok;) {
     INPUT events[128] = {0};
     UINT count = 0;
@@ -114,9 +155,10 @@ static bool insert(const char *s) {
       if (IS_HIGH_SURROGATE(ch))
         continue;
     }
-    ok = front == GetForegroundWindow() && field == focus(front) &&
-         !modified() && SendInput(count, events, sizeof(INPUT)) == count;
+    ok = press(events, count);
   }
+  last_field = ok ? field : NULL;
+  typed = false;
   free(buf);
   return ok;
 }
@@ -195,8 +237,8 @@ static unsigned __stdcall capture(void *unused) {
   }
   if (event)
     CloseHandle(event);
-  char *text =
-      ink_stop(session, bad || InterlockedCompareExchange(&stop, 0, 0) == 2);
+  // Keep what was said before the microphone went away.
+  char *text = ink_stop(session, InterlockedCompareExchange(&stop, 0, 0) == 2);
   PostMessageW(panel, DONE, bad, (LPARAM)text);
   return 0;
 }
@@ -238,7 +280,7 @@ static void input(int e) {
     if (thread)
       CloseHandle(thread);
     else
-      reset(L"Audio unavailable");
+      reset(L"Microphone unavailable");
     break;
   }
   case INK_FINISH:
@@ -248,7 +290,19 @@ static void input(int e) {
     break;
   }
 }
+// We hide the Windows key from the system during our shortcut. If another key
+// follows, it was Ctrl + Windows + arrow or the like: hand the whole of it over.
+static void replay(WORD win, const KBDLLHOOKSTRUCT *k) {
+  INPUT keys[2] = {{.type = INPUT_KEYBOARD}, {.type = INPUT_KEYBOARD}};
+  keys[0].ki.wVk = win;
+  keys[0].ki.dwFlags = KEYEVENTF_EXTENDEDKEY;
+  keys[1].ki.wVk = (WORD)k->vkCode;
+  keys[1].ki.wScan = (WORD)k->scanCode;
+  keys[1].ki.dwFlags = k->flags & LLKHF_EXTENDED ? KEYEVENTF_EXTENDEDKEY : 0;
+  SendInput(2, keys, sizeof(INPUT));
+}
 static LRESULT CALLBACK hook(int code, WPARAM msg, LPARAM data) {
+  static WORD which;
   static bool ctrl, win, space, swallow;
   if (code == HC_ACTION) {
     KBDLLHOOKSTRUCT *k = (void *)data;
@@ -262,6 +316,7 @@ static LRESULT CALLBACK hook(int code, WPARAM msg, LPARAM data) {
       case VK_LWIN:
       case VK_RWIN:
         win = down;
+        which = (WORD)k->vkCode;
         if (down && ctrl)
           swallow = true;
         if (was != (ctrl && win))
@@ -273,6 +328,7 @@ static LRESULT CALLBACK hook(int code, WPARAM msg, LPARAM data) {
         }
         goto pass;
       case VK_SPACE:
+        typed |= down && !was;
         if (was || space) {
           if (down && !space)
             PostMessageW(panel, KEY, INK_HANDS_FREE, 0);
@@ -287,8 +343,15 @@ static LRESULT CALLBACK hook(int code, WPARAM msg, LPARAM data) {
         }
         break;
       default:
-        if (was && down)
+        typed |= down;
+        if (was && down) {
           PostMessageW(panel, KEY, INK_ESCAPE, 0);
+          if (swallow) {
+            swallow = false;
+            replay(which, k);
+            return 1;
+          }
+        }
       }
       if (was != (ctrl && win))
         PostMessageW(panel, KEY, was ? INK_UP : INK_DOWN, 0);
@@ -339,12 +402,11 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     pending = (char *)lp;
     if (canceled)
       reset(NULL);
-    else if (wp)
-      reset(L"Audio interrupted");
     else if (!pending || !*pending)
-      reset(L"No speech heard");
+      reset(wp ? L"Check microphone access" : L"No speech heard");
     else {
       waits = 0;
+      broken = wp;
       finishing = true;
       SetTimer(w, INSERT, 10, NULL);
     }
@@ -367,11 +429,13 @@ static LRESULT CALLBACK proc(HWND w, UINT msg, WPARAM wp, LPARAM lp) {
     else if (wp == INSERT && pending) {
       if (canceled)
         reset(NULL);
-      else if (modified()) {
-        if (++waits > 60)
-          reset(L"Release keys");
-      } else
-        reset(insert(pending) ? NULL : L"Check focus or access");
+      else if (!modified() || ++waits > 60) {
+        if (!modified() && insert(pending))
+          reset(broken ? L"Microphone disconnected" : NULL);
+        else
+          reset(keep(pending) ? L"Copied. Press Ctrl + V"
+                              : L"Couldn\u2019t type or copy");
+      }
     }
     return 0;
   }
@@ -384,11 +448,14 @@ int WINAPI wWinMain(HINSTANCE app, HINSTANCE prev, LPWSTR cmd, int show) {
   if (!setup()) {
     MessageBoxW(
         NULL,
-        L"Keep the original Setup folder beside Ink.exe for first launch.",
+        L"The language file is missing or damaged. Keep the Setup folder "
+        L"beside Ink.exe, or install Ink again.",
         L"Ink could not load its language", MB_ICONERROR);
     return 1;
   }
   scale = GetDpiForSystem() / 96.;
+  font = CreateFontW(-(int)(14 * scale), 0, 0, 0, FW_NORMAL, 0, 0, 0,
+                     DEFAULT_CHARSET, 0, 0, CLEARTYPE_QUALITY, 0, L"Segoe UI");
   WNDCLASSW wc = {.lpfnWndProc = proc,
                   .hIcon = LoadIconW(app, MAKEINTRESOURCEW(2)),
                   .hInstance = app,

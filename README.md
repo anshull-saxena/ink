@@ -53,7 +53,7 @@ For Hindi, the authors of Ink’s speech model report [10.4% word errors against
 
 ## Welcome to Ink
 
-Choose English or Hindi once. The animated setup walks you through microphone access, your desktop shortcut and a first dictation. Already installed? Click the Mac menu bar microphone or right-click the Windows/Linux tray icon for **Setup** or **Quit Ink**. On X11 without a tray, right-click the edge bar.
+Choose English or Hindi; you can change it any time from Ink’s menu. The animated setup walks you through microphone access, your desktop shortcut and a first dictation. Already installed? Click the Mac menu bar microphone or right-click the Windows/Linux tray icon for **Language**, **Setup** or **Quit Ink**. Right-clicking the edge bar opens the same menu. On Mac you can also turn on **Open at Login** there.
 
 <details><summary>See the four setup screens on Mac</summary>
 
@@ -63,7 +63,7 @@ Choose English or Hindi once. The animated setup walks you through microphone ac
 
 ## First dictation
 
-Choose **English or Hindi** once, allow microphone access and click into a text field. On Mac, enable Ink under **Privacy & Security → Accessibility**. Look for a faint vertical line on the right edge near the bottom. Drag it to another corner, click it, or hold Fn. The bar stays straight and orange while listening, including during pauses. Ink temporarily disables the macOS Globe action while its shortcut is active and restores it on quit. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)
+Choose **English or Hindi**, allow microphone access and click into a text field. On Mac, enable Ink under **Privacy & Security → Accessibility**. Look for a faint vertical line on the right edge near the bottom. Drag it to another corner, click it, or hold Fn. The bar stays straight and orange while listening, including during pauses. Ink temporarily disables the macOS Globe action while its shortcut is active and restores it on quit. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)
 
 | Desktop | Hold to talk | Hands-free |
 | --- | --- | --- |
@@ -71,13 +71,13 @@ Choose **English or Hindi** once, allow microphone access and click into a text 
 | Windows | Ctrl + Windows | Ctrl + Windows + Space |
 | Linux (X11) | Ctrl + Super | Ctrl + Super + Space |
 
-**Mac:** If no text field is available, Ink copies the full transcript and shows a temporary preview. Paste with ⌘V.
+If Ink can’t type where you are, it copies what you said and tells you, so nothing is lost. Paste with ⌘V, or Ctrl + V on Windows and Linux.
 
-For hands-free, let go and speak. Press the hold shortcut again to finish. You can also click the button to start and stop. **Esc** discards the recording. Choose **Quit Ink** from the menu bar or tray.
+For hands-free, let go and speak. Press the hold shortcut again to finish. You can also click the bar to start and stop. **Esc** discards the recording. Choose **Quit Ink** from the menu bar or tray.
 
 ## How Ink works
 
-- **One local recognizer.** [Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) listens in the language you choose. No mid-sentence language switching, model browser or cloud fallback.
+- **One local recognizer.** [Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR) listens in the language you choose. Switch between English and Hindi from the menu, not mid-sentence. No model browser or cloud fallback.
 - **Text without a rewrite.** The recognizer supplies punctuation. Ink doesn’t send your words to another model to polish them, remove hesitations or infer corrections.
 - **No account or history.** There’s no analytics service or recording archive. [How clipboard access works](docs/privacy-and-safety.md).
 

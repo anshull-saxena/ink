@@ -3,27 +3,67 @@ import Foundation
 
 // The real-time tap only copies frames; decoding and resampling stay off the UI and audio threads.
 final class Speech {
-  private let engine = AVAudioEngine()
+  private var engine = AVAudioEngine()
+  private var changes: NSObjectProtocol?
   private let queue = DispatchQueue(label: "in.cleanseal.ink.audio", qos: .userInitiated)
   private let slots = DispatchSemaphore(value: 64)
   private let lock = NSLock()
   private var accepting = false
   private var overflow = false
   private var resampler: AVAudioConverter?
+  // The microphone went away for good. What was said before is still good.
+  private(set) var broken = false
   private var recording: UnsafeMutableRawPointer?
   private let output = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
   var meter: ((UInt8) -> Void)?
   var failed: (() -> Void)?
   func start() throws {
+    guard let session = ink_start() else { throw CocoaError(.fileReadUnknown) }
+    recording = session
+    accepting = true
+    do { try connect() } catch {
+      stop(cancel: true) { _ in }
+      throw error
+    }
+  }
+  // Headphones that switch to their microphone, or are taken off, stop the engine without an error.
+  // Carry on with whatever the input is now, in the same recording.
+  private func reconnect(tries: Int = 3) {
+    guard lock.withLock({ accepting }) else { return }
+    disconnect()
+    engine = AVAudioEngine()
+    do { try connect() } catch {
+      disconnect()
+      guard tries > 1 else {
+        fail()
+        return
+      }
+      DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
+        self?.reconnect(tries: tries - 1)
+      }
+    }
+  }
+  private func disconnect() {
+    if let changes { NotificationCenter.default.removeObserver(changes) }
+    changes = nil
+    engine.inputNode.removeTap(onBus: 0)
+    engine.stop()
+  }
+  private func fail() {
+    broken = true
+    failed?()
+  }
+  private func connect() throws {
     let input = engine.inputNode
     let format = input.outputFormat(forBus: 0)
     guard format.channelCount > 0, format.sampleRate > 0,
-      let converter = AVAudioConverter(from: format, to: output), let session = ink_start()
+      let converter = AVAudioConverter(from: format, to: output)
     else { throw CocoaError(.fileReadUnknown) }
-    recording = session
-    resampler = converter
     converter.primeMethod = .none
-    accepting = true
+    queue.async { self.resampler = converter }
+    changes = NotificationCenter.default.addObserver(
+      forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main
+    ) { [weak self] _ in self?.reconnect() }
     input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
       guard let self else { return }
       lock.lock()
@@ -34,7 +74,7 @@ final class Speech {
         let src = buffer.floatChannelData, let dst = copy.floatChannelData
       else {
         overflow = true
-        DispatchQueue.main.async { self.failed?() }
+        DispatchQueue.main.async { self.fail() }
         return
       }
       copy.frameLength = buffer.frameLength
@@ -46,10 +86,7 @@ final class Speech {
         self.slots.signal()
       }
     }
-    do { try engine.start() } catch {
-      stop(cancel: true) { _ in }
-      throw error
-    }
+    try engine.start()
   }
   private func convert(_ input: AVAudioPCMBuffer?, _ converter: AVAudioConverter) {
     var sent = false
@@ -73,7 +110,7 @@ final class Speech {
         lock.lock()
         overflow = true
         lock.unlock()
-        DispatchQueue.main.async { self.failed?() }
+        DispatchQueue.main.async { self.fail() }
         return
       }
       let n = Int(buffer.frameLength)
@@ -85,15 +122,12 @@ final class Speech {
     }
   }
   func stop(cancel: Bool, done: @escaping (String?) -> Void) {
-    engine.inputNode.removeTap(onBus: 0)
-    engine.stop()
-    lock.lock()
-    accepting = false
-    lock.unlock()
+    lock.withLock { accepting = false }
+    disconnect()
     queue.async {
       if !cancel, !self.overflow, let converter = self.resampler { self.convert(nil, converter) }
       self.resampler = nil
-      let result = ink_stop(self.recording, cancel || self.overflow)
+      let result = ink_stop(self.recording, cancel)
       self.recording = nil
       let text = result.map { String(cString: $0) }
       ink_free(result)

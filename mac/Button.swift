@@ -7,6 +7,7 @@ enum Display {
 }
 final class InkButton: NSView {
   var tap: (() -> Void)?
+  var options: (() -> NSMenu?)?
   var state: Display = .ready { didSet { needsDisplay = true } }
   private(set) var bar = ink_bar(InkBar(), 0, 0, 0)
   private var level: UInt8 = 0
@@ -111,11 +112,18 @@ final class InkButton: NSView {
     }
   }
   override func rightMouseDown(with event: NSEvent) {
-    if case .ready = state { NSApp.terminate(nil) }
+    if let menu = options?() { NSMenu.popUpContextMenu(menu, with: event, for: self) }
   }
   override func accessibilityPerformPress() -> Bool {
     tap?()
     return true
+  }
+  private static let small: [NSAttributedString.Key: Any] = [
+    .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
+    .foregroundColor: NSColor.white,
+  ]
+  static func width(of message: String) -> CGFloat {
+    ceil((message as NSString).size(withAttributes: small).width) + 43
   }
   func show(_ newState: Display) {
     state = newState
@@ -132,7 +140,7 @@ final class InkButton: NSView {
       label = "Copied. " + text
     case .error(let message):
       height = 44
-      width = CGFloat(message.count) * 8 + 36
+      width = Self.width(of: message)
       label = message
     }
     setAccessibilityLabel(label)
@@ -189,10 +197,7 @@ final class InkButton: NSView {
       NSBezierPath(ovalIn: NSRect(x: 11, y: 19, width: 6, height: 6)).fill()
       (text as NSString).draw(
         at: NSPoint(x: 27, y: 14),
-        withAttributes: [
-          .font: NSFont.monospacedSystemFont(ofSize: 12, weight: .regular),
-          .foregroundColor: NSColor.white,
-        ])
+        withAttributes: Self.small)
     }
   }
 }

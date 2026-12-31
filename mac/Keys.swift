@@ -6,6 +6,9 @@ final class Keys {
   private(set) var tap: CFMachPort?
   private let lock = NSLock()
   private var paused = false, busy = false
+  private var typing = 0
+  // Counts key presses, so that a paste can tell whether anything was typed since the last one.
+  var typed: Int { lock.withLock { typing } }
   // From the main thread: ignore keys while the guide is open, and keep Esc only while dictating.
   func update(paused: Bool, busy: Bool) {
     lock.withLock { (self.paused, self.busy) = (paused, busy) }
@@ -36,6 +39,16 @@ final class Keys {
     thread.qualityOfService = .userInteractive
     thread.start()
     return true
+  }
+  // macOS turns the tap off when Accessibility is taken away, and giving it back doesn't turn it on.
+  func revive() -> Bool {
+    guard let old = tap else { return install() }
+    if CGEvent.tapIsEnabled(tap: old) { return true }
+    CGEvent.tapEnable(tap: old, enable: true)
+    if CGEvent.tapIsEnabled(tap: old) { return true }
+    CFMachPortInvalidate(old)
+    tap = nil
+    return install()
   }
   @discardableResult private func send(_ input: Int) -> Bool {
     let (paused, busy) = lock.withLock { (self.paused, self.busy) }
@@ -70,7 +83,8 @@ final class Keys {
       watchdog?.invalidate()
       space = false
       send(INK_ESCAPE)
-      if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
+      // Without the permission a tap that insists would hold up the whole keyboard.
+      if let tap, AXIsProcessTrusted() { CGEvent.tapEnable(tap: tap, enable: true) }
       return false
     }
     let code = event.getIntegerValueField(.keyboardEventKeycode)
@@ -101,6 +115,7 @@ final class Keys {
     // Depending on the keyboard it carries the code of Fn (63) or of Globe (179).
     if code == 63 || code == 179 { return false }
     if type == .keyDown {
+      lock.withLock { typing += 1 }
       gesture.interrupt()
       if code == 53 { return send(INK_ESCAPE) }
       if gesture.down && !space { send(INK_ESCAPE) }

@@ -6,7 +6,7 @@
     $base = 'https://github.com/anshull-saxena/ink/releases/download/v0.1.5'
     $parent = Join-Path $env:LOCALAPPDATA 'Programs\Cleanseal'
     $dest = Join-Path $parent 'Ink-0.1.5'
-    if (Test-Path -LiteralPath $dest) { Write-Host "Already installed: $dest"; return }
+    if (Test-Path -LiteralPath $dest) { Write-Host "Already installed: $dest. Opening it."; Start-Process -FilePath (Join-Path $dest 'Ink.exe'); return }
     $tmp = Join-Path $parent ([guid]::NewGuid().ToString())
     $app = Join-Path $tmp 'app'
     $zip = Join-Path $tmp 'file.zip'
@@ -27,7 +27,10 @@
         $link = $shell.CreateShortcut((Join-Path ([Environment]::GetFolderPath('Programs')) 'Ink.lnk'))
         $link.TargetPath = $exe
         $link.Save()
-        Write-Host "Installed Ink in $dest. Choose one language on first launch."
+        Write-Host "Installed Ink in $dest. Choose English or Hindi on first launch."
+        # An older copy that is still running would keep the shortcut, and the new one would close itself.
+        Get-Process -Name Ink -ErrorAction SilentlyContinue | Stop-Process -Force
+        Start-Sleep -Milliseconds 500
         Start-Process -FilePath $exe
     } finally {
         if (Test-Path -LiteralPath $tmp) { Remove-Item -LiteralPath $tmp -Recurse -Force }

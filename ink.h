@@ -5,7 +5,8 @@
 enum { INK_DOWN=1, INK_UP, INK_HANDS_FREE, INK_CLICK, INK_ESCAPE, INK_RESET, INK_SHORT_TAP };
 enum { INK_NONE=0, INK_START, INK_FINISH, INK_CANCEL };
 uint8_t ink_event(uint8_t event);
-// Only pass the verified installed pack. Use one serial queue for all decode calls.
+// Only pass a verified pack. Call again to change language between recordings.
+// Use one serial queue for all decode calls.
 bool ink_load(const char *path, const char *language);
 void *ink_start(void);
 // 0: idle or finishing, 1: hold, 2: hands-free.

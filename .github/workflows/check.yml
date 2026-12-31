@@ -31,6 +31,11 @@ jobs:
           "$RUNNER_TEMP/overlay"
           swiftc -import-objc-header ink.h mac/{Welcome,Setup}.swift tests/WelcomeTests.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/welcome"
           "$RUNNER_TEMP/welcome"
+          swiftc -import-objc-header ink.h mac/Target.swift tests/TargetTests.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/target-tests"
+          "$RUNNER_TEMP/target-tests"
+          mkdir -p dist/check
+          swiftc -import-objc-header ink.h mac/{Welcome,Setup}.swift tests/SetupTests.swift target/release/libink_dictation.a -o dist/check/setup-tests
+          mkdir -p "$RUNNER_TEMP/ink-home" && CFFIXED_USER_HOME="$RUNNER_TEMP/ink-home" dist/check/setup-tests
       - if: runner.os == 'Windows'
         run: |
           rustup target add x86_64-pc-windows-gnu

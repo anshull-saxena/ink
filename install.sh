@@ -21,19 +21,23 @@ case "$os:$cpu" in
         if [ "$lib" = libgtk-3-0 ] && apt-cache show libgtk-3-0t64 2>/dev/null | grep -q '^Package:'; then lib=libgtk-3-0t64; fi
         if ! dpkg-query -W -f='${Status}' "$lib" 2>/dev/null | grep -q 'install ok installed'; then set -- "$@" "$lib"; fi
       done
-      if [ $# -gt 0 ]; then sudo apt-get install -y "$@"; fi
+      if [ $# -gt 0 ]; then sudo apt-get install -y "$@" </dev/null; fi
     fi ;;
   *) fail "Unsupported system: $os $cpu. On Windows use the PowerShell command." ;;
 esac
 mkdir -p "$parent"
 dest="$parent/Ink-0.1.5"
 launch() {
+  # An older copy that is still running would keep the shortcut, and the new one would close itself.
+  if [ "$os" = Darwin ]; then name=Ink; else name=ink; fi
+  if pkill -x -u "$(id -u)" "$name" 2>/dev/null; then sleep 1; fi
   if [ "$os" = Darwin ]; then open "$dest/Ink.app"; else nohup "$dest/ink" </dev/null >/dev/null 2>&1 & fi
 }
 if [ -e "$dest" ]; then
   [ -f "$dest/.installed" ] || fail "Directory already exists: $dest"
-  printf 'Ink is already installed in %s\n' "$dest"; exit 0
+  printf 'Ink is already installed in %s. Opening it.\n' "$dest"; launch; exit 0
 fi
+command -v unzip >/dev/null || fail 'Install unzip first.'
 tmp=$(mktemp -d "$parent/.ink.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 mkdir "$tmp/app"
@@ -56,5 +60,5 @@ else
   mv "$tmp/in.cleanseal.ink.desktop" "$apps/"
 fi
 touch "$tmp/app/.installed"; mv "$tmp/app" "$dest"
-printf 'Installed Ink in %s. Choose one language on first launch.\n' "$dest"
+printf 'Installed Ink in %s. Choose English or Hindi on first launch.\n' "$dest"
 launch

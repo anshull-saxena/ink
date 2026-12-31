@@ -1,7 +1,7 @@
 #include <shellapi.h>
 // Shell_NotifyIcon belongs to the UI thread and is recreated after Explorer
 // restarts.
-enum { TRAY = WM_APP + 9, GUIDE = 401, QUIT_INK };
+enum { TRAY = WM_APP + 9, GUIDE = 401, QUIT_INK, ENGLISH, HINDI };
 static UINT taskbar_created;
 static NOTIFYICONDATAW ni;
 static void add_icon(void) {
@@ -70,10 +70,19 @@ static bool guide(bool welcome) {
   return selected == 101;
 }
 static bool guiding;
+static int lang;
+static bool change(int to);
 static void menu(void) {
   if (guiding)
     return;
   HMENU m = CreatePopupMenu();
+  const WCHAR *names[] = {L"English", L"हिन्दी (Hindi)"};
+  for (int i = 0; i < 2; i++)
+    AppendMenuW(m,
+                (active ? MF_GRAYED : MF_STRING) |
+                    (i == lang ? MF_CHECKED : MF_UNCHECKED),
+                ENGLISH + i, names[i]);
+  AppendMenuW(m, MF_SEPARATOR, 0, NULL);
   AppendMenuW(m, active ? MF_GRAYED : MF_STRING, GUIDE,
               L"Setup && Microphone…");
   AppendMenuW(m, MF_SEPARATOR, 0, NULL);
@@ -87,6 +96,11 @@ static void menu(void) {
   PostMessageW(panel, WM_NULL, 0, 0);
   if (choice == QUIT_INK)
     DestroyWindow(panel);
+  else if ((choice == ENGLISH || choice == HINDI) && !active &&
+           (int)choice - ENGLISH != lang)
+    redraw(!change(choice - ENGLISH) ? L"Setup folder not found"
+           : choice == HINDI         ? L"Now listening for Hindi"
+                                     : L"Now listening for English");
   else if (choice == GUIDE && !active) {
     guiding = true;
     guide(false);

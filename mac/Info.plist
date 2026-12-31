@@ -9,6 +9,7 @@
 <key>CFBundleShortVersionString</key><string>0.1.5</string>
 <key>CFBundleExecutable</key><string>Ink</string>
 <key>CFBundlePackageType</key><string>APPL</string>
+<key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSUIElement</key><true/>
 <key>NSMicrophoneUsageDescription</key><string>Ink transcribes what you say on this Mac while dictation is active.</string>
 </dict></plist>

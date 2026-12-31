@@ -12,6 +12,7 @@ final class Welcome: NSObject {
   private var choice: Int?
   private let select = NSPopUpButton()
   private let first: Bool
+  private var allow: [NSButton] = []
   init(first: Bool) {
     self.first = first
     super.init()
@@ -47,6 +48,7 @@ final class Welcome: NSObject {
     return v
   }
   private func render() {
+    allow = []
     let content = NSView(frame: window.contentView!.bounds)
     window.contentView = content
     let mark = NSView(frame: NSRect(x: 46, y: 340, width: 5, height: 56))
@@ -81,7 +83,7 @@ final class Welcome: NSObject {
     } else if first && page == 1 {
       label("Choose your language.", 308, 30, true)
       label(
-        "Pick one offline language for this installation. Ink doesn’t switch languages mid-sentence.",
+        "You can change it any time from Ink’s menu bar icon. Ink doesn’t switch languages mid-sentence.",
         256, 15)
       select.frame = NSRect(x: 40, y: 166, width: 410, height: 34)
       content.addSubview(select)
@@ -93,14 +95,12 @@ final class Welcome: NSObject {
       label(
         "Microphone lets Ink hear your dictation. Accessibility enables Fn and pasting into the active field.",
         254, 15)
-      _ = button(
-        AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
-          ? "Microphone ✓" : "Enable microphone", 36, 151, 198, #selector(mic))
-      _ = button(
-        AXIsProcessTrusted() ? "Accessibility ✓" : "Enable Accessibility", 238, 151, 220,
-        #selector(access))
+      allow = [
+        button("", 36, 151, 198, #selector(mic)), button("", 238, 151, 220, #selector(access)),
+      ]
+      showAccess()
       label(
-        "In Privacy & Security, turn on Ink. You can revisit these permissions from Ink’s menu bar icon.",
+        "In Privacy & Security, turn on Ink. Already on, but no ✓ here? An older copy of Ink had it: remove Ink from that list with −, then add it again.",
         139, 14)
     } else {
       label("Try your first sentence.", 309, 30, true)
@@ -115,6 +115,16 @@ final class Welcome: NSObject {
     let primary = button(page == end ? "Done" : "Continue", 300, 26, 158, #selector(nextPage))
     primary.keyEquivalent = "\r"
     window.makeFirstResponder(primary)
+  }
+  // The ✓ appears while System Settings is still in front.
+  private func showAccess() {
+    guard allow.count == 2 else { return }
+    let mic = AVCaptureDevice.authorizationStatus(for: .audio) == .authorized
+    let titles = [
+      mic ? "Microphone ✓" : "Enable microphone",
+      AXIsProcessTrusted() ? "Accessibility ✓" : "Enable Accessibility",
+    ]
+    for (button, title) in zip(allow, titles) where button.title != title { button.title = title }
   }
   @objc private func nextPage() {
     if page == (first ? 3 : 1) {
@@ -136,7 +146,7 @@ final class Welcome: NSObject {
   @objc private func mic() {
     if AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined {
       AVCaptureDevice.requestAccess(for: .audio) { [weak self] _ in
-        DispatchQueue.main.async { self?.render() }
+        DispatchQueue.main.async { self?.showAccess() }
       }
     } else {
       open("Microphone")
@@ -154,14 +164,21 @@ final class Welcome: NSObject {
       URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_" + pane)!)
   }
   func run() -> Int? {
+    // In the Dock while it's open, so that it can be found again behind System Settings.
+    NSApp.setActivationPolicy(.regular)
     window.center()
     render()
     NSApp.activate(ignoringOtherApps: true)
+    let watch = Timer(timeInterval: 0.6, repeats: true) { [weak self] _ in self?.showAccess() }
+    RunLoop.main.add(watch, forMode: .common)
+    RunLoop.main.add(watch, forMode: .modalPanel)
     NSApp.runModal(for: window)
+    watch.invalidate()
+    NSApp.setActivationPolicy(.accessory)
     return choice
   }
 }
 extension Welcome: NSWindowDelegate {
   func windowWillClose(_ notification: Notification) { NSApp.stopModal() }
-  func windowDidBecomeKey(_ notification: Notification) { if page == (first ? 2 : 0) { render() } }
+  func windowDidBecomeKey(_ notification: Notification) { showAccess() }
 }

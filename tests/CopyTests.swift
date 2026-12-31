@@ -18,6 +18,22 @@ import Cocoa
     mic.show(.ready)
     precondition(panel.isVisible && panel.frame.width == 10)
     let anchor = panel.frame
+    // The whole strip takes the mouse, not just the thin line that is drawn.
+    panel.isOpaque = false
+    panel.backgroundColor = .clear
+    panel.level = .floating
+    panel.ignoresMouseEvents = false
+    RunLoop.current.run(until: Date().addingTimeInterval(0.4))
+    for x in 0..<10 {
+      let at = NSPoint(x: anchor.minX + CGFloat(x) + 0.5, y: anchor.midY + 30)
+      precondition(NSWindow.windowNumber(at: at, belowWindowWithWindowNumber: 0) == panel.windowNumber)
+    }
+    // Messages fit their box.
+    for text in ["Private field", "Set Globe to Do Nothing in Keyboard", "Now listening for हिन्दी (Hindi)"] {
+      mic.show(.error(text))
+      precondition(panel.frame.width == InkButton.width(of: text) && panel.frame.width > 60)
+    }
+    mic.show(.ready)
     precondition(mic.bar.length == 24 && mic.bar.width == 1.5)
     _ = ink_event(UInt8(INK_DOWN))
     mic.show(.listening)

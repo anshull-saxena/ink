@@ -1,5 +1,6 @@
 import AVFoundation
 import Cocoa
+import ServiceManagement
 
 final class Ink: NSObject, NSApplicationDelegate {
   let keys = Keys()
@@ -12,18 +13,71 @@ final class Ink: NSObject, NSApplicationDelegate {
     item.button?.image = NSImage(
       systemSymbolName: "mic.fill", accessibilityDescription: "Ink by Cleanseal")
     item.button?.toolTip = "Ink by Cleanseal"
+    item.menu = makeMenu()
+  }
+  // The same menu behind the menu bar icon and a right click on the bar. Built again each time it opens.
+  private func makeMenu() -> NSMenu {
     let menu = NSMenu()
-    let guide = menu.addItem(
-      withTitle: "Setup & Permissions…", action: #selector(openGuide), keyEquivalent: "")
-    guide.target = self
+    menu.autoenablesItems = false
+    menu.delegate = self
+    fill(menu)
+    return menu
+  }
+  private var free: Bool { !guiding && speech == nil && target == nil }
+  private func fill(_ menu: NSMenu) {
+    menu.removeAllItems()
+    func add(_ title: String, _ action: Selector?, to menu: NSMenu, on: Bool = true, tick: Bool = false)
+      -> NSMenuItem
+    {
+      let item = menu.addItem(withTitle: title, action: action, keyEquivalent: "")
+      item.target = self
+      item.isEnabled = on
+      item.state = tick ? .on : .off
+      return item
+    }
+    _ = add(speech == nil ? "Start Dictation" : "Finish Dictation", #selector(toggle), to: menu,
+      on: !guiding && (speech != nil || target == nil))
+    _ = add("Hold Fn, or double-tap it for hands-free", nil, to: menu, on: false)
     menu.addItem(.separator())
-    menu.addItem(
-      withTitle: "Quit Ink", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"
-    ).target = NSApp
-    item.menu = menu
+    let languages = NSMenu()
+    languages.autoenablesItems = false
+    for (i, pack) in Setup.packs.enumerated() {
+      add(pack.1, #selector(setLanguage), to: languages, on: free, tick: i == Setup.current).tag = i
+    }
+    add("Language", nil, to: menu).submenu = languages
+    if Bundle.main.bundleURL.pathExtension == "app" {
+      _ = add("Open at Login", #selector(toggleLogin), to: menu,
+        tick: SMAppService.mainApp.status == .enabled)
+    }
+    _ = add("Setup & Permissions…", #selector(openGuide), to: menu, on: free)
+    menu.addItem(.separator())
+    let quit = menu.addItem(
+      withTitle: "Quit Ink", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+    quit.target = NSApp
+  }
+  // After the menu has closed and the keyboard is back with the app you were in.
+  @objc private func toggle() {
+    DispatchQueue.main.async { self.event(INK_CLICK) }
+  }
+  @objc private func setLanguage(_ item: NSMenuItem) {
+    guard free, item.tag != Setup.current else { return }
+    do {
+      try Setup.change(to: item.tag)
+      message("Now listening for \(Setup.packs[item.tag].1)")
+    } catch CocoaError.userCancelled {
+    } catch { message("Couldn’t load that language") }
+  }
+  @objc private func toggleLogin() {
+    do {
+      if SMAppService.mainApp.status == .enabled {
+        try SMAppService.mainApp.unregister()
+      } else {
+        try SMAppService.mainApp.register()
+      }
+    } catch { SMAppService.openSystemSettingsLoginItems() }
   }
   @objc private func openGuide() {
-    guard !guiding, speech == nil, target == nil else { return }
+    guard free else { return }
     guiding = true
     _ = Welcome(first: false).run()
     guiding = false
@@ -63,7 +117,7 @@ final class Ink: NSObject, NSApplicationDelegate {
       let alert = NSAlert()
       alert.messageText = "Ink couldn’t load its language."
       alert.informativeText =
-        "On the first launch, keep Ink.app beside the original Setup folder. \(error.localizedDescription)"
+        "The language file is missing or damaged. Install Ink again, or open it with the original Setup folder beside it. \(error.localizedDescription)"
       alert.runModal()
       NSApp.terminate(nil)
       return
@@ -76,13 +130,16 @@ final class Ink: NSObject, NSApplicationDelegate {
     panel.level = .floating
     panel.isOpaque = false
     panel.backgroundColor = .clear
+    // Set by hand, or macOS lets clicks through wherever the window is transparent: all but the thin line.
+    panel.ignoresMouseEvents = false
     panel.collectionBehavior = [
       .canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle,
     ]
     button.setAccessibilityElement(true)
     button.setAccessibilityRole(.button)
     button.toolTip =
-      "Hold Fn to dictate · Double Fn or Fn + Space for hands-free · Right-click to quit"
+      "Hold Fn to dictate · Double Fn or Fn + Space for hands-free · Right-click for options"
+    button.options = { [weak self] in self?.guiding == false ? self?.makeMenu() : nil }
     button.tap = { [weak self] in
       guard let self else { return }
       if case .copied = button.state { reset() } else { event(INK_CLICK) }
@@ -127,13 +184,13 @@ final class Ink: NSObject, NSApplicationDelegate {
     }
   }
   private func installShortcut() -> Bool {
-    if keys.tap != nil { return true }
+    if keys.tap != nil { return keys.revive() }
     guard keys.install() else { return false }
     if !globe.acquire() { message("Set Globe to Do Nothing in Keyboard") }
     return true
   }
   @objc private func refreshAccess() {
-    guard keys.tap == nil, AXIsProcessTrusted() else { return }
+    guard AXIsProcessTrusted() else { return }
     let waiting = accessTimer != nil
     if installShortcut() {
       accessTimer?.invalidate()
@@ -150,13 +207,11 @@ final class Ink: NSObject, NSApplicationDelegate {
   }
   func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool
   {
-    if speech == nil && target == nil {
-      if !AXIsProcessTrusted() {
-        awaitAccess()
-        settings("Accessibility")
-      } else {
-        button.reveal()
-      }
+    // Opening Ink again is what you do when you can't find it. The bar alone is easy to miss.
+    if free {
+      button.reveal()
+      if !AXIsProcessTrusted() { awaitAccess() }
+      openGuide()
     }
     return false
   }
@@ -164,7 +219,7 @@ final class Ink: NSObject, NSApplicationDelegate {
     generation += 1
     let id = generation
     button.show(.error(text))
-    DispatchQueue.main.asyncAfter(deadline: .now() + 2.5) {
+    DispatchQueue.main.asyncAfter(deadline: .now() + max(2.5, Double(text.count) * 0.08)) {
       if id == self.generation { self.button.show(.ready) }
     }
   }
@@ -208,10 +263,8 @@ final class Ink: NSObject, NSApplicationDelegate {
         if let mic, self?.speech === mic { self?.button.receive(value) }
       }
       mic.failed = { [weak self, weak mic] in
-        if let mic, self?.speech === mic {
-          self?.event(INK_ESCAPE)
-          self?.message("Audio interrupted")
-        }
+        // Keep what was said until then.
+        if let mic, self?.speech === mic { self?.event(INK_CLICK) }
       }
       button.show(.listening)
       do { try mic.start() } catch { reset("Microphone unavailable") }
@@ -226,11 +279,11 @@ final class Ink: NSObject, NSApplicationDelegate {
       mic.stop(cancel: false) { [self] text in
         guard self.generation == id else { return }
         guard let text else {
-          self.reset("Audio interrupted")
+          self.reset("Dictation failed")
           return
         }
         guard !text.isEmpty else {
-          self.reset("No speech heard")
+          self.reset(mic.broken ? "Microphone disconnected" : "No speech heard")
           return
         }
         self.reset()
@@ -250,10 +303,12 @@ final class Ink: NSObject, NSApplicationDelegate {
             if self.generation == ticket { self.button.show(.ready) }
           }
         }
-        guard case .editor(let editor) = field, editor.insert(text, unread: fallback) else {
+        guard case .editor(let editor) = field, editor.insert(text, typed: keys.typed, unread: fallback)
+        else {
           fallback()
           return
         }
+        if mic.broken { self.message("Microphone disconnected") }
       }
     case INK_CANCEL:
       speech?.stop(cancel: true) { _ in }
@@ -261,6 +316,9 @@ final class Ink: NSObject, NSApplicationDelegate {
     default: break
     }
   }
+}
+extension Ink: NSMenuDelegate {
+  func menuNeedsUpdate(_ menu: NSMenu) { fill(menu) }
 }
 let app = NSApplication.shared
 let delegate = Ink()

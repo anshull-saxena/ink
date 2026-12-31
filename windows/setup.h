@@ -39,67 +39,83 @@ end:
   CloseHandle(file);
   return result;
 }
-static bool setup(void) {
-  WCHAR dest[MAX_PATH], src[MAX_PATH];
-  char path[4 * MAX_PATH];
+static int lang;
+static bool installed(WCHAR dest[MAX_PATH]) {
   if (FAILED(SHGetFolderPathW(NULL, CSIDL_LOCAL_APPDATA, NULL,
                               SHGFP_TYPE_CURRENT, dest)) ||
       FAILED(StringCchCatW(dest, MAX_PATH, L"\\Cleanseal Ink")))
     return false;
   if (!CreateDirectoryW(dest, NULL) && GetLastError() != ERROR_ALREADY_EXISTS)
     return false;
-  if (FAILED(StringCchCatW(dest, MAX_PATH, L"\\speech.tzf")))
+  return SUCCEEDED(StringCchCatW(dest, MAX_PATH, L"\\speech.tzf"));
+}
+static bool load(const WCHAR *file, int which) {
+  char path[4 * MAX_PATH];
+  if (!WideCharToMultiByte(CP_UTF8, 0, file, -1, path, sizeof(path), NULL,
+                           NULL) ||
+      !ink_load(path, which ? "hi" : "en"))
     return false;
-  if (GetFileAttributesW(dest) == INVALID_FILE_ATTRIBUTES) {
-    if (!guide(true))
-      ExitProcess(0);
-    TASKDIALOG_BUTTON languages[] = {{101, L"English"},
-                                     {102, L"हिन्दी (Hindi)"}};
-    TASKDIALOGCONFIG dialog = {
-        .cbSize = sizeof(dialog),
-        .dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS,
-        .pszWindowTitle = L"Ink by Cleanseal",
-        .pszMainInstruction = L"Which language will you dictate in?",
-        .pszContent =
-            L"Choose once. Ink works offline and can’t switch "
-            L"languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur "
-            L"open-source model for switching between English and Hindi in one "
-            L"sentence, with Romanized output. Offline CPU targets: up to 15 "
-            L"MiB on disk and under 300 ms to partial text (p95).",
-        .cButtons = 2,
-        .pButtons = languages,
-        .nDefaultButton = 101};
-    int choice = 0;
-    if (FAILED(TaskDialogIndirect(&dialog, &choice, NULL, NULL)))
-      return false;
-    if (choice != 101 && choice != 102)
-      ExitProcess(0);
-    DWORD len = GetModuleFileNameW(NULL, src, MAX_PATH);
-    if (!len || len >= MAX_PATH)
-      return false;
-    WCHAR *slash = wcsrchr(src, L'\\');
-    if (!slash)
-      return false;
-    slash[1] = 0;
-    if (FAILED(StringCchCatW(src, MAX_PATH,
-                             choice == 101 ? L"Setup\\en.tzf"
-                                           : L"Setup\\hi.tzf")) ||
-        identify(src) != choice - 101)
-      return false;
-    WCHAR tmp[MAX_PATH];
-    if (FAILED(StringCchPrintfW(tmp, MAX_PATH, L"%s.%lu.tmp", dest,
-                                GetCurrentProcessId())) ||
-        !CopyFileW(src, tmp, TRUE))
-      return false;
-    if (identify(tmp) != choice - 101 || !MoveFileW(tmp, dest)) {
-      DeleteFileW(tmp);
-      return false;
-    }
-    guide(false);
+  lang = which;
+  return true;
+}
+// Check the installer's pack, load it, then put it in place of the installed
+// one.
+static bool change(int to) {
+  WCHAR dest[MAX_PATH], src[MAX_PATH], tmp[MAX_PATH];
+  DWORD len = GetModuleFileNameW(NULL, src, MAX_PATH);
+  if (!installed(dest) || !len || len >= MAX_PATH)
+    return false;
+  WCHAR *slash = wcsrchr(src, L'\\');
+  if (!slash)
+    return false;
+  slash[1] = 0;
+  if (FAILED(StringCchCatW(src, MAX_PATH,
+                           to ? L"Setup\\hi.tzf" : L"Setup\\en.tzf")) ||
+      FAILED(StringCchPrintfW(tmp, MAX_PATH, L"%s.%lu.tmp", dest,
+                              GetCurrentProcessId())) ||
+      !CopyFileW(src, tmp, FALSE))
+    return false;
+  int before = lang;
+  if (identify(tmp) == to && load(src, to)) {
+    if (MoveFileExW(tmp, dest, MOVEFILE_REPLACE_EXISTING))
+      return true;
+    load(dest, before);
   }
-  int lang = identify(dest);
-  return lang >= 0 &&
-         WideCharToMultiByte(CP_UTF8, 0, dest, -1, path, sizeof(path), NULL,
-                             NULL) &&
-         ink_load(path, lang ? "hi" : "en");
+  DeleteFileW(tmp);
+  return false;
+}
+static bool setup(void) {
+  WCHAR dest[MAX_PATH];
+  if (!installed(dest))
+    return false;
+  int found = identify(dest);
+  if (found >= 0 && load(dest, found))
+    return true;
+  if (!guide(true))
+    ExitProcess(0);
+  TASKDIALOG_BUTTON languages[] = {{101, L"English"}, {102, L"हिन्दी (Hindi)"}};
+  TASKDIALOGCONFIG dialog = {
+      .cbSize = sizeof(dialog),
+      .dwFlags = TDF_ALLOW_DIALOG_CANCELLATION | TDF_USE_COMMAND_LINKS,
+      .pszWindowTitle = L"Ink by Cleanseal",
+      .pszMainInstruction = L"Which language will you dictate in?",
+      .pszContent =
+          L"You can change it any time from Ink’s icon in the notification "
+          L"area. Ink works offline and can’t switch languages "
+          L"mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur "
+          L"open-source model for switching between English and Hindi in one "
+          L"sentence, with Romanized output. Offline CPU targets: up to 15 "
+          L"MiB on disk and under 300 ms to partial text (p95).",
+      .cButtons = 2,
+      .pButtons = languages,
+      .nDefaultButton = 101};
+  int choice = 0;
+  if (FAILED(TaskDialogIndirect(&dialog, &choice, NULL, NULL)))
+    return false;
+  if (choice != 101 && choice != 102)
+    ExitProcess(0);
+  if (!change(choice - 101))
+    return false;
+  guide(false);
+  return true;
 }

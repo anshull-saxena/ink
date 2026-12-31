@@ -3,9 +3,12 @@ use super::{Dictation, Models, control::Control};
 use std::{
     ffi::{CStr, CString, c_char},
     ptr,
-    sync::{Mutex, OnceLock},
+    sync::Mutex,
 };
-static MODEL: OnceLock<(Models, String)> = OnceLock::new();
+type Pack = (&'static Models, String);
+// Every pack that was chosen since launch, the one in use last. A recording borrows its pack for
+// good, so a pack stays in memory once loaded: two languages at most.
+static PACKS: Mutex<Vec<Pack>> = Mutex::new(Vec::new());
 static CONTROL: Mutex<Control> = Mutex::new(Control::new());
 #[unsafe(no_mangle)]
 extern "C" fn ink_event(event: u8) -> u8 {
@@ -13,7 +16,7 @@ extern "C" fn ink_event(event: u8) -> u8 {
 }
 #[unsafe(no_mangle)]
 unsafe extern "C" fn ink_load(path: *const c_char, lang: *const c_char) -> bool {
-    if MODEL.get().is_some() || path.is_null() || lang.is_null() {
+    if path.is_null() || lang.is_null() {
         return false;
     }
     let Ok(path) = unsafe { CStr::from_ptr(path) }.to_str() else {
@@ -22,6 +25,12 @@ unsafe extern "C" fn ink_load(path: *const c_char, lang: *const c_char) -> bool 
     let Ok(lang) = unsafe { CStr::from_ptr(lang) }.to_str() else {
         return false;
     };
+    let mut packs = PACKS.lock().unwrap();
+    if let Some(i) = packs.iter().position(|p| p.1 == lang) {
+        let pack = packs.remove(i);
+        packs.push(pack);
+        return true;
+    }
     let Ok(mut model) = Models::load_file(path) else {
         return false;
     };
@@ -29,7 +38,8 @@ unsafe extern "C" fn ink_load(path: *const c_char, lang: *const c_char) -> bool 
         return false;
     }
     model.set_threads(std::thread::available_parallelism().map_or(1, |n| n.get().min(4)));
-    MODEL.set((model, lang.to_owned())).is_ok()
+    packs.push((Box::leak(Box::new(model)), lang.to_owned()));
+    true
 }
 #[unsafe(no_mangle)]
 extern "C" fn ink_mode() -> u8 {
@@ -41,10 +51,10 @@ struct Recording {
 }
 #[unsafe(no_mangle)]
 extern "C" fn ink_start() -> *mut Recording {
-    let Some((model, lang)) = MODEL.get() else {
+    let Some((model, lang)) = PACKS.lock().unwrap().last().cloned() else {
         return ptr::null_mut();
     };
-    Dictation::new(model, lang).map_or(ptr::null_mut(), |d| {
+    Dictation::new(model, &lang).map_or(ptr::null_mut(), |d| {
         Box::into_raw(Box::new(Recording {
             speech: d,
             level: Default::default(),

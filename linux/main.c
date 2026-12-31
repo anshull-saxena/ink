@@ -6,7 +6,9 @@
 #include <gdk/gdkx.h>
 #include <gtk/gtk.h>
 #include <math.h>
+#include <fcntl.h>
 #include <pulse/simple.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 static GtkWidget *panel;
@@ -19,66 +21,109 @@ static guint tick_id;
 static gint64 last_frame;
 static uint8_t level;
 static int token;
+// Which pack is in use. Words typed or clicks made since the last paste.
+static int lang;
+static bool typed = true, typed_before = true;
+static Window last_target;
+static void show(const char *s);
+static bool change(int to);
 #include "guide.h"
 static guint timeout;
 static const char *message;
 static bool canceled, failed;
 static char *text;
 
-static bool setup(void) {
-  const char *langs[] = {"en", "hi"};
-  const char *hash[] = {
-      "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
-      "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"};
-  g_autofree char *folder =
-      g_build_filename(g_get_user_data_dir(), "in.cleanseal.ink", NULL);
-  g_autofree char *file = g_build_filename(folder, "speech.tzf", NULL);
-  int choice = -1;
-  g_autofree char *source = NULL;
-  if (!g_file_test(file, G_FILE_TEST_EXISTS)) {
-    if (!guide_page(true))
-      exit(0);
-    GtkWidget *dialog = gtk_message_dialog_new(
-        NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
-        "Which language will you dictate in?");
-    gtk_window_set_title(GTK_WINDOW(dialog), "Ink by Cleanseal");
-    gtk_message_dialog_format_secondary_text(
-        GTK_MESSAGE_DIALOG(dialog),
-        "Choose once. Ink works offline and can’t "
-        "switch languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur "
-        "open-source model for switching between English and Hindi in one "
-        "sentence, with Romanized output. Offline CPU targets: up to 15 MiB on "
-        "disk and under 300 ms to partial text (p95).");
-    gtk_dialog_add_buttons(GTK_DIALOG(dialog), "English", 0, "हिन्दी (Hindi)", 1,
-                           NULL);
-    choice = gtk_dialog_run(GTK_DIALOG(dialog));
-    gtk_widget_destroy(dialog);
-    if (choice < 0)
-      exit(0);
-    g_autofree char *binary = g_file_read_link("/proc/self/exe", NULL);
-    if (!binary || g_mkdir_with_parents(folder, 0700))
-      return false;
-    g_autofree char *dir = g_path_get_dirname(binary);
-    source = g_build_filename(dir, "Setup", choice ? "hi.tzf" : "en.tzf", NULL);
-  }
-  g_autoptr(GMappedFile) mapped =
-      g_mapped_file_new(source ? source : file, FALSE, NULL);
+static const char *langs[] = {"en", "hi"};
+static const char *hash[] = {
+    "78ab8bfdf294829dcc804ec9403283bb9ce4e69483ea59812c49ea5934b7ee69",
+    "8b936c34c4aa1857425c016e5e304db87419129d3509835fd539ade5ddd4a133"};
+static char *installed(void) {
+  return g_build_filename(g_get_user_data_dir(), "in.cleanseal.ink",
+                          "speech.tzf", NULL);
+}
+// The language of a pack, or -1 if it's missing or damaged.
+static int identify(const char *file) {
+  g_autoptr(GMappedFile) mapped = g_mapped_file_new(file, FALSE, NULL);
   if (!mapped)
-    return false;
-  size_t size = g_mapped_file_get_length(mapped);
-  const char *data = g_mapped_file_get_contents(mapped);
+    return -1;
   g_autofree char *digest = g_compute_checksum_for_data(
-      G_CHECKSUM_SHA256, (const guchar *)data, size);
-  int lang = !strcmp(digest, hash[0]) ? 0 : !strcmp(digest, hash[1]) ? 1 : -1;
-  if (lang < 0 || (source && (choice != lang ||
-                              !g_file_set_contents_full(
-                                  file, data, size,
-                                  G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL))))
+      G_CHECKSUM_SHA256, (const guchar *)g_mapped_file_get_contents(mapped),
+      g_mapped_file_get_length(mapped));
+  return !strcmp(digest, hash[0]) ? 0 : !strcmp(digest, hash[1]) ? 1 : -1;
+}
+// Check the installer's pack, load it, then put it in place of the installed one.
+static bool change(int to) {
+  g_autofree char *binary = g_file_read_link("/proc/self/exe", NULL);
+  g_autofree char *file = installed();
+  g_autofree char *folder = g_path_get_dirname(file);
+  if (!binary || g_mkdir_with_parents(folder, 0700))
     return false;
-  if (source)
-    guide_page(false);
-  g_clear_pointer(&mapped, g_mapped_file_unref);
-  return ink_load(file, langs[lang]);
+  g_autofree char *dir = g_path_get_dirname(binary);
+  g_autofree char *source =
+      g_build_filename(dir, "Setup", to ? "hi.tzf" : "en.tzf", NULL);
+  if (identify(source) != to || !ink_load(source, langs[to]))
+    return false;
+  g_autoptr(GMappedFile) mapped = g_mapped_file_new(source, FALSE, NULL);
+  if (!mapped || !g_file_set_contents_full(
+                     file, g_mapped_file_get_contents(mapped),
+                     g_mapped_file_get_length(mapped),
+                     G_FILE_SET_CONTENTS_CONSISTENT, 0600, NULL)) {
+    ink_load(file, langs[lang]);
+    return false;
+  }
+  lang = to;
+  return true;
+}
+static bool setup(void) {
+  g_autofree char *file = installed();
+  int found = identify(file);
+  if (found >= 0 && ink_load(file, langs[found])) {
+    lang = found;
+    return true;
+  }
+  if (!guide_page(true))
+    exit(0);
+  GtkWidget *dialog = gtk_message_dialog_new(
+      NULL, GTK_DIALOG_MODAL, GTK_MESSAGE_QUESTION, GTK_BUTTONS_NONE,
+      "Which language will you dictate in?");
+  gtk_window_set_title(GTK_WINDOW(dialog), "Ink by Cleanseal");
+  gtk_message_dialog_format_secondary_text(
+      GTK_MESSAGE_DIALOG(dialog),
+      "You can change it any time from Ink’s menu. Ink works offline and can’t "
+      "switch languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur "
+      "open-source model for switching between English and Hindi in one "
+      "sentence, with Romanized output. Offline CPU targets: up to 15 MiB on "
+      "disk and under 300 ms to partial text (p95).");
+  gtk_dialog_add_buttons(GTK_DIALOG(dialog), "English", 0, "हिन्दी (Hindi)", 1,
+                         NULL);
+  int choice = gtk_dialog_run(GTK_DIALOG(dialog));
+  gtk_widget_destroy(dialog);
+  if (choice < 0)
+    exit(0);
+  if (!change(choice))
+    return false;
+  guide_page(false);
+  return true;
+}
+// Ink is started from an icon, where nobody sees the terminal.
+static int refuse(const char *what, const char *why) {
+  GtkWidget *dialog = gtk_message_dialog_new(NULL, GTK_DIALOG_MODAL,
+                                             GTK_MESSAGE_ERROR,
+                                             GTK_BUTTONS_CLOSE, "%s", what);
+  gtk_window_set_title(GTK_WINDOW(dialog), "Ink by Cleanseal");
+  gtk_message_dialog_format_secondary_text(GTK_MESSAGE_DIALOG(dialog), "%s",
+                                           why);
+  g_printerr("Ink: %s %s\n", what, why);
+  gtk_dialog_run(GTK_DIALOG(dialog));
+  gtk_widget_destroy(dialog);
+  return 1;
+}
+// Two copies would both type.
+static bool alone(void) {
+  g_autofree char *path =
+      g_build_filename(g_get_user_runtime_dir(), "in.cleanseal.ink.lock", NULL);
+  int lock = open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+  return lock < 0 || !flock(lock, LOCK_EX | LOCK_NB);
 }
 static void redraw(void) {
   int w = message ? MAX(154, (int)strlen(message) * 8 + 24) : 10;
@@ -177,55 +222,111 @@ static unsigned modifiers(void) {
                 &state);
   return state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
 }
-// Preserve plain text. Never flatten a rich or image clipboard to plain text.
-static char *previous;
+// What was on the clipboard, in every format it was offered in.
+typedef struct {
+  GArray *types;     // GtkTargetEntry
+  GPtrArray *values; // GtkSelectionData
+} Saved;
+static Saved *previous;
 static guint restore_timer;
+static bool supplied;
+static void forget(Saved *s) {
+  if (!s)
+    return;
+  for (guint i = 0; i < s->types->len; i++)
+    g_free(g_array_index(s->types, GtkTargetEntry, i).target);
+  g_array_free(s->types, TRUE);
+  g_ptr_array_free(s->values, TRUE);
+  g_free(s);
+}
+static Saved *save(GtkClipboard *cb) {
+  GdkAtom *formats = NULL;
+  int n = 0;
+  if (!gtk_clipboard_wait_for_targets(cb, &formats, &n))
+    return NULL;
+  Saved *s = g_new0(Saved, 1);
+  s->types = g_array_new(FALSE, FALSE, sizeof(GtkTargetEntry));
+  s->values =
+      g_ptr_array_new_with_free_func((GDestroyNotify)gtk_selection_data_free);
+  for (int i = 0; i < n; i++) {
+    char *name = gdk_atom_name(formats[i]);
+    // Requests to the owner, not contents.
+    GtkSelectionData *data =
+        g_str_equal(name, "TARGETS") || g_str_equal(name, "MULTIPLE") ||
+                g_str_equal(name, "TIMESTAMP") ||
+                g_str_equal(name, "SAVE_TARGETS") || g_str_equal(name, "DELETE")
+            ? NULL
+            : gtk_clipboard_wait_for_contents(cb, formats[i]);
+    if (data && gtk_selection_data_get_length(data) >= 0) {
+      GtkTargetEntry entry = {name, 0, s->values->len};
+      g_array_append_val(s->types, entry);
+      g_ptr_array_add(s->values, data);
+    } else {
+      if (data)
+        gtk_selection_data_free(data);
+      g_free(name);
+    }
+  }
+  g_free(formats);
+  if (!s->values->len)
+    g_clear_pointer(&s, forget);
+  return s;
+}
+static void give_back(GtkClipboard *cb, GtkSelectionData *data, guint info,
+                      gpointer arg) {
+  GtkSelectionData *old = g_ptr_array_index(((Saved *)arg)->values, info);
+  gtk_selection_data_set(data, gtk_selection_data_get_data_type(old),
+                         gtk_selection_data_get_format(old),
+                         gtk_selection_data_get_data(old),
+                         gtk_selection_data_get_length(old));
+}
+static void given_up(GtkClipboard *cb, gpointer arg) { forget(arg); }
 static void supply(GtkClipboard *cb, GtkSelectionData *data, guint info,
                    gpointer text) {
+  supplied = true;
   gtk_selection_data_set_text(data, text, -1);
 }
 static void lost(GtkClipboard *cb, gpointer data) {
   g_free(data);
   token = 0;
-  g_clear_pointer(&previous, g_free);
+  g_clear_pointer(&previous, forget);
   if (restore_timer) {
     g_source_remove(restore_timer);
     restore_timer = 0;
   }
 }
-static gboolean restore(gpointer unused) {
+// Words that couldn't be typed are never thrown away.
+static void keep(const char *words) {
+  gtk_clipboard_set_text(gtk_clipboard_get(GDK_SELECTION_CLIPBOARD), words, -1);
+  last_target = 0;
+  show("Copied. Press Ctrl+V");
+}
+static gboolean restore(gpointer words) {
   restore_timer = 0;
   if (!token)
     return G_SOURCE_REMOVE;
   GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
-  char *copy = g_steal_pointer(&previous);
-  if (copy) {
-    gtk_clipboard_set_text(cb, copy, -1);
-    g_free(copy);
-  } else
+  if (!supplied) {
+    keep(words);
+    return G_SOURCE_REMOVE;
+  }
+  Saved *old = g_steal_pointer(&previous);
+  if (!old)
     gtk_clipboard_clear(cb);
+  else if (!gtk_clipboard_set_with_data(
+               cb, (GtkTargetEntry *)old->types->data, old->types->len,
+               give_back, given_up, old))
+    forget(old);
   return G_SOURCE_REMOVE;
 }
+static gboolean typing(gpointer arg);
 static bool paste(void) {
   GtkClipboard *cb = gtk_clipboard_get(GDK_SELECTION_CLIPBOARD);
   if (token)
     return false;
-  GdkAtom *formats = NULL;
-  int n = 0;
-  gtk_clipboard_wait_for_targets(cb, &formats, &n);
-  bool rich = false;
-  for (int i = 0; i < n; i++) {
-    g_autofree char *fmt = gdk_atom_name(formats[i]);
-    if (g_str_has_prefix(fmt, "image/") || g_str_has_prefix(fmt, "text/html") ||
-        strstr(fmt, "rtf") || strstr(fmt, "uri-list"))
-      rich = true;
-  }
-  g_free(formats);
-  if (rich)
-    return false;
-  previous = gtk_clipboard_wait_for_text(cb);
-  if ((!previous && n) || canceled || focused() != target || modifiers()) {
-    g_clear_pointer(&previous, g_free);
+  previous = save(cb);
+  if (canceled || focused() != target || modifiers()) {
+    g_clear_pointer(&previous, forget);
     return false;
   }
   GtkTargetEntry types[] = {{"UTF8_STRING", 0, 0},
@@ -233,15 +334,19 @@ static bool paste(void) {
                             {"text/plain", 0, 0},
                             {"STRING", 0, 0},
                             {"TEXT", 0, 0}};
-  char *transcript = g_strdup(text);
+  // Two dictations in a row need a space between them.
+  bool space = last_target == target && !typed && !strchr(",.!?;:)", *text);
+  char *transcript = g_strconcat(space ? " " : "", text, NULL);
+  supplied = false;
   if (!gtk_clipboard_set_with_data(cb, types, G_N_ELEMENTS(types), supply, lost,
                                    transcript)) {
     g_free(transcript);
-    g_clear_pointer(&previous, g_free);
+    g_clear_pointer(&previous, forget);
     return false;
   }
   token = 1;
-  restore_timer = g_timeout_add(650, restore, NULL);
+  restore_timer = g_timeout_add_full(G_PRIORITY_DEFAULT, 650, restore,
+                                     g_strdup(text), g_free);
   KeyCode ctrl = XKeysymToKeycode(display, XK_Control_L),
           v = XKeysymToKeycode(display, XK_v);
   if (!ctrl || !v || focused() != target)
@@ -251,6 +356,8 @@ static bool paste(void) {
   XTestFakeKeyEvent(display, v, False, 0);
   XTestFakeKeyEvent(display, ctrl, False, 0);
   XFlush(display);
+  last_target = target;
+  g_timeout_add(100, typing, NULL);
   return true;
 }
 static gboolean insert(gpointer arg) {
@@ -259,23 +366,23 @@ static gboolean insert(gpointer arg) {
     return G_SOURCE_CONTINUE;
   waits = 0;
   const char *error = NULL;
-  if (!canceled) {
-    if (failed)
-      error = "Audio interrupted";
-    else if (!text || !*text)
-      error = "No speech heard";
-    else if (focused() != target)
-      error = "Focus changed";
-    else if (modifiers())
-      error = "Release keys";
-    else if (!paste())
-      error = "Paste unavailable";
-  }
+  if (canceled)
+    ;
+  else if (!text || !*text)
+    error = failed ? "Microphone unavailable" : "No speech heard";
+  else if (focused() != target || modifiers() || !paste())
+    keep(text), error = message;
+  else if (failed)
+    error = "Microphone disconnected";
   ink_free(text);
   text = NULL;
   active = finishing = 0;
   ink_event(INK_RESET);
   show(error);
+  return G_SOURCE_REMOVE;
+}
+static gboolean typing(gpointer arg) {
+  typed = false;
   return G_SOURCE_REMOVE;
 }
 static gboolean complete(gpointer arg) {
@@ -329,7 +436,7 @@ static gpointer capture(gpointer unused) {
   if (mic)
     pa_simple_free(mic);
   failed = bad;
-  text = ink_stop(session, bad || g_atomic_int_get(&stop) == 2);
+  text = ink_stop(session, g_atomic_int_get(&stop) == 2);
   g_idle_add(complete, NULL);
   return NULL;
 }
@@ -372,6 +479,8 @@ static void input(int e) {
   }
 }
 static gboolean click(GtkWidget *widget, GdkEventButton *ev, gpointer arg) {
+  // A click on Ink isn't a click somewhere else in the text.
+  typed = typed_before;
   if (ev->button == 3)
     menu_popup(NULL, ev->button, ev->time, NULL);
   else if (ev->button == 1)
@@ -387,6 +496,11 @@ static GdkFilterReturn keys(GdkXEvent *native, GdkEvent *event, gpointer arg) {
   if (x->type != GenericEvent || x->xcookie.extension != xi || !x->xcookie.data)
     return GDK_FILTER_CONTINUE;
   int type = x->xcookie.evtype;
+  if (type == XI_RawButtonPress) {
+    typed_before = typed;
+    typed = true;
+    return GDK_FILTER_CONTINUE;
+  }
   if (type != XI_RawKeyPress && type != XI_RawKeyRelease)
     return GDK_FILTER_CONTINUE;
   XIRawEvent *raw = x->xcookie.data;
@@ -404,8 +518,13 @@ static GdkFilterReturn keys(GdkXEvent *native, GdkEvent *event, gpointer arg) {
     space = down;
   } else if (sym == XK_Escape && down)
     input(INK_ESCAPE);
-  else if (down && was)
-    input(INK_ESCAPE);
+  else {
+    // Not the Ctrl+V that Ink sends itself.
+    if (down && !token)
+      typed = true;
+    if (down && was)
+      input(INK_ESCAPE);
+  }
   if (was != (ctrl && super))
     input(was ? INK_UP : INK_DOWN);
   return GDK_FILTER_CONTINUE;
@@ -413,19 +532,26 @@ static GdkFilterReturn keys(GdkXEvent *native, GdkEvent *event, gpointer arg) {
 int main(int argc, char **argv) {
   gdk_set_allowed_backends("x11");
   gtk_init(&argc, &argv);
-  if (!setup()) {
-    g_printerr(
-        "Ink: missing or damaged language pack. Keep Setup beside ink.\n");
-    return 1;
-  }
+  if (!alone())
+    return 0;
+  if (!g_strcmp0(g_getenv("XDG_SESSION_TYPE"), "wayland"))
+    return refuse("Ink needs an Xorg session.",
+                  "On Wayland an app can’t see the shortcut or type into other "
+                  "apps. Log out, choose “Xorg” or “X11” on the login screen "
+                  "and open Ink again.");
+  if (!setup())
+    return refuse("The language file is missing or damaged.",
+                  "Keep the Setup folder beside Ink, or install Ink again.");
   display = GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
   int first, error, major = 2, minor = 0;
   if (!XQueryExtension(display, "XInputExtension", &xi, &first, &error) ||
       !XTestQueryExtension(display, &first, &error, &major, &minor))
-    return 1;
+    return refuse("This X server is missing an extension Ink needs.",
+                  "Ink uses XInput 2 and XTEST for its shortcut and typing.");
   unsigned char bits[XIMaskLen(XI_RawKeyRelease)] = {0};
   XISetMask(bits, XI_RawKeyPress);
   XISetMask(bits, XI_RawKeyRelease);
+  XISetMask(bits, XI_RawButtonPress);
   XIEventMask mask = {XIAllMasterDevices, sizeof bits, bits};
   XISelectEvents(display, DefaultRootWindow(display), &mask, 1);
   gdk_window_add_filter(NULL, keys, NULL);

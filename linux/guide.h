@@ -62,6 +62,14 @@ static void guide(GtkMenuItem *item, gpointer data) {
   guide_page(false);
   guiding = false;
 }
+static void set_language(GtkCheckMenuItem *item, gpointer to) {
+  int choice = GPOINTER_TO_INT(to);
+  if (!gtk_check_menu_item_get_active(item) || choice == lang || active)
+    return;
+  show(!change(choice) ? "Setup folder not found"
+       : choice        ? "Now listening for Hindi"
+                       : "Now listening for English");
+}
 static void quit_ink(GtkMenuItem *item, gpointer data) {
   if (!active && !token)
     gtk_main_quit();
@@ -73,6 +81,18 @@ static void menu_popup(GtkStatusIcon *icon, guint button, guint when,
   GtkWidget *quit = gtk_menu_item_new_with_label("Quit Ink");
   gtk_widget_set_sensitive(help, !active && !guiding);
   gtk_widget_set_sensitive(quit, !active && !token);
+  GSList *group = NULL;
+  const char *names[] = {"English", "हिन्दी (Hindi)"};
+  for (int i = 0; i < 2; i++) {
+    GtkWidget *item = gtk_radio_menu_item_new_with_label(group, names[i]);
+    group = gtk_radio_menu_item_get_group(GTK_RADIO_MENU_ITEM(item));
+    gtk_check_menu_item_set_active(GTK_CHECK_MENU_ITEM(item), i == lang);
+    gtk_widget_set_sensitive(item, !active && !token && !guiding);
+    g_signal_connect(item, "toggled", G_CALLBACK(set_language),
+                     GINT_TO_POINTER(i));
+    gtk_menu_shell_append(GTK_MENU_SHELL(menu), item);
+  }
+  gtk_menu_shell_append(GTK_MENU_SHELL(menu), gtk_separator_menu_item_new());
   gtk_menu_shell_append(GTK_MENU_SHELL(menu), help);
   gtk_menu_shell_append(GTK_MENU_SHELL(menu), quit);
   g_signal_connect(help, "activate", G_CALLBACK(guide), NULL);

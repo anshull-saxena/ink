@@ -9,7 +9,7 @@ cargo test --workspace --locked --offline
 python3 Scripts/packs.py --fetch
 ```
 
-The last command fetches **two** quantized packs (~62 MiB compressed total) from a pinned Hugging Face revision. Verify the [source and hashes](Scripts/packs.py). The build reads these from `packs/` and stages the verified, expanded files under `dist/Setup`. Only one is installed, and only that one is loaded. The running app has no downloader. To build offline, supply `packs/en.tzf.gz` and `packs/hi.tzf.gz` from the same revision and omit `--fetch`.
+The last command fetches **two** quantized packs (~62 MiB compressed total) from a pinned Hugging Face revision. Verify the [source and hashes](Scripts/packs.py). The build reads these from `packs/` and stages the verified, expanded files under `dist/Setup`. One is installed at a time; changing the language in the menu installs the other from `Setup`. The running app has no downloader. To build offline, supply `packs/en.tzf.gz` and `packs/hi.tzf.gz` from the same revision and omit `--fetch`.
 
 ## macOS (Apple Silicon)
 
@@ -47,4 +47,4 @@ The Linux binary links to system libraries. Build on the target CPU and distribu
 
 ## After launch
 
-See the [first-run guide](docs/setup.md). Once the installed app relaunches correctly, the sibling `Setup` directory can be discarded. Keep the notices when redistributing. Build outputs and speech weights are intentionally not committed.
+See the [first-run guide](docs/setup.md). Keep the sibling `Setup` directory if you want to change the language later. Keep the notices when redistributing. Build outputs and speech weights are intentionally not committed.
