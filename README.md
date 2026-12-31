@@ -1,8 +1,12 @@
-![You speak. Ink types. Offline dictation for Mac, Windows and Linux.](docs/ink.jpg)
+<p align="center">
+  <img src="docs/hero.svg" width="100%" alt="You speak. Ink types. Hold Fn and talk, a thin bar on the screen edge follows your voice, let go and the text appears in Notes.">
+</p>
 
 # Ink by [Cleanseal](https://cleanseal.in)
 
-Hold a shortcut, speak, and release. Ink types at your cursor. A thin straight bar grows as you speak. A thicker bar means hands-free. Your audio stays on your computer.
+Hold a key, speak, let go. Ink types at your cursor, on Mac, Windows and Linux. It runs entirely on your computer: no account, no cloud, no word limit.
+
+**53 ms** from your last word to finished text · **67 MB** to download, English and Hindi included · **Free** and open source
 
 ## Install Ink
 
@@ -11,18 +15,41 @@ Copy one command into your terminal. It detects your CPU, verifies the downloads
 **macOS** (Apple Silicon or Intel) **or Linux** (X11, x86-64 or ARM64) · Terminal
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.4/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.5/install.sh | sh
 ```
 
 **Windows 10 or 11** (x64) · PowerShell
 
 ```powershell
-irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.4/install.ps1 | iex
+irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.5/install.ps1 | iex
 ```
 
-[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.4) · [Build from source](INSTALL.md)
+[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.5) · [Build from source](INSTALL.md)
 
 **Developer preview.** The binaries are not publisher-signed or notarized. Linux requires an Xorg session and PulseAudio or PipeWire-Pulse. On Debian/Ubuntu the installer may ask for permission to install missing libraries. The full speech-to-editor test used Linux X11; Mac and Windows still need hands-on hardware testing.
+
+## Where Ink stands
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/benchmark-dark.svg">
+  <img src="docs/benchmark-light.svg" width="100%" alt="Disk space: Ink 86 MB, Wispr Flow 653 MB. Download: Ink 67 MB with its speech models. Handy 15, VoiceInk 44 and OpenWhispr 376 MB, each plus a speech model downloaded separately. Wispr Flow 335 MB. Wait after you stop talking: Ink 53 ms typical and 78 ms at the slowest of 100, Wispr Flow a stated limit of 700 ms.">
+</picture>
+
+**Handy and VoiceInk look smaller because their speech models aren’t in the download. You fetch those separately before you can dictate offline. Ink’s 67 MB already includes English and Hindi, so there’s nothing else to fetch.**
+
+| | Ink | Wispr Flow |
+| --- | --- | --- |
+| Where your voice goes | Stays on your computer | [To the cloud](https://wisprflow.ai/post/technical-challenges) |
+| Price | Free | [Free up to 2,000 words a week](https://docs.wisprflow.ai/articles/4760791189) on Mac and Windows, then [$12 a month](https://wisprflow.ai/pricing) paid yearly |
+| Source code | Open, MIT | Closed |
+| Rewrites and tidies your words | No | **Yes, with AI** |
+| Phones | No | **iPhone and Android** |
+| Linux | **Yes**, X11 | Not listed |
+| Maturity | Developer preview | **Finished product** |
+
+**Pick Wispr Flow** if you want AI to polish what you say, or you dictate on a phone. **Pick Ink** if your words should stay on your machine. We haven’t compared accuracy between the two.
+
+For Hindi, the authors of Ink’s speech model report [10.4% word errors against 26.1% for Apple’s recognizer](https://huggingface.co/TelegramMessenger/TinyASR) on the FLEURS test. That is their result for the model, not a test of Ink’s live mode. [How we measured everything](PERFORMANCE.md)
 
 ## Welcome to Ink
 
@@ -33,23 +60,6 @@ Choose English or Hindi once. The animated setup walks you through microphone ac
 ![Mac welcome, language choice, permissions and shortcuts](docs/setup.png)
 
 </details>
-
-## Coming soon: Hinglish in one sentence
-
-> “Kal ki meeting reschedule kar do. I’ll send the updated deck.”
-
-That’s the kind of sentence we’re building **`hinglish-tiny-tdt`** for. Our upcoming open-source model is designed to follow English and Hindi switches in either direction, write both in Latin script, and use pauses, pitch changes and context to place punctuation and paragraph breaks. No language toggle, cloud call or separate rewriting pass.
-
-**Design targets, not measured results:**
-
-| What matters | Release target |
-| --- | --- |
-| Complete offline bundle | ≤15 MiB, including the tokenizer and speech detector |
-| Streaming response | p95 under 300 ms from an audio chunk to partial text, not final paste |
-| CPU throughput | Over 12.5× real time on one M5 Pro thread (RTF <0.08); stretch goal over 20× |
-| Peak memory | Under 250 MB RSS during ten minutes of continuous speech |
-
-For teams handling private conversations, the goal is local processing on ordinary CPUs without uploading audio or relying on a paid API. [Design and planned validation](docs/hinglish.md). **Ink today uses TinyASR in one language at a time.** The example illustrates intended behavior, not model output.
 
 ## First dictation
 
@@ -71,12 +81,6 @@ For hands-free, let go and speak. Press the hold shortcut again to finish. You c
 - **Text without a rewrite.** The recognizer supplies punctuation. Ink doesn’t send your words to another model to polish them, remove hesitations or infer corrections.
 - **No account or history.** There’s no analytics service or recording archive. [How clipboard access works](docs/privacy-and-safety.md).
 
-## How fast is it?
-
-On an M5 Pro, the English decoder processed a 4.72-second clip at **20.93× real time** (median of five runs) with **63 ms** spent finishing after the final audio chunk. That excludes microphone and insertion time.
-
-A separate Linux test measured **136 ms** median from the release command to text appearing in another app. Five runs, one synthetic sentence, a virtual desktop with a 512 MiB container limit. This isn’t a promise for a 512 MB computer. [Measurements and reproduction steps](PERFORMANCE.md).
-
 ## How it works
 
 The native host feeds 16 kHz mono samples into a Rust streaming session. A simple energy threshold marks pauses. Releasing the shortcut finalizes the utterance; the host checks focus and sends the result. The same model stays in memory for the next sentence.
@@ -86,6 +90,23 @@ The native host feeds 16 kHz mono samples into a Rust streaming session. A simpl
 | Recording controls and streaming | [Rust](src) · [Native interface](ink.h) |
 | Native button, microphone and insertion | [AppKit](mac) · [Win32](windows) · [GTK](linux) |
 | Recognition | [TinyASR adaptation](vendor/tinyasr) · [Pinned setup assets](Scripts/packs.py) |
+
+## Coming soon: Hinglish in one sentence
+
+> “Kal ki meeting reschedule kar do. I’ll send the updated deck.”
+
+That’s the kind of sentence we’re building **`hinglish-tiny-tdt`** for. Our upcoming open-source model is designed to follow English and Hindi switches in either direction, write both in Latin script, and use pauses, pitch changes and context to place punctuation and paragraph breaks. No language toggle, cloud call or separate rewriting pass.
+
+**Design targets, not measured results:**
+
+| What matters | Release target |
+| --- | --- |
+| Complete offline bundle | ≤15 MiB, including the tokenizer and speech detector |
+| Streaming response | p95 under 300 ms from an audio chunk to partial text, not final paste |
+| CPU throughput | Over 12.5× real time on one M5 Pro thread (RTF <0.08); stretch goal over 20× |
+| Peak memory | Under 250 MB RSS during ten minutes of continuous speech |
+
+For teams handling private conversations, the goal is local processing on ordinary CPUs without uploading audio or relying on a paid API. [Design and planned validation](docs/hinglish.md). **Ink today uses TinyASR in one language at a time.** The example illustrates intended behavior, not model output.
 
 ## Help build it
 

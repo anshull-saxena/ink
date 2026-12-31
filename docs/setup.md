@@ -16,9 +16,9 @@
 
 Quit Ink. For a terminal install, delete the app folder and its shortcut:
 
-- Mac: `~/Applications/Ink-0.1.4` (older copies may be under `Ink-0.1.0`, `Ink-0.1.1`, `Ink-0.1.2` or `Ink-0.1.3`)
-- Windows: `%LOCALAPPDATA%\Programs\Cleanseal\Ink-0.1.4` and the Ink shortcut in Start.
-- Linux: `~/.local/share/cleanseal/Ink-0.1.4` and `~/.local/share/applications/in.cleanseal.ink.desktop` (or under `$XDG_DATA_HOME`).
+- Mac: `~/Applications/Ink-0.1.5` (older copies may be under `Ink-0.1.0`, `Ink-0.1.1`, `Ink-0.1.2`, `Ink-0.1.3` or `Ink-0.1.4`)
+- Windows: `%LOCALAPPDATA%\Programs\Cleanseal\Ink-0.1.5` and the Ink shortcut in Start.
+- Linux: `~/.local/share/cleanseal/Ink-0.1.5` and `~/.local/share/applications/in.cleanseal.ink.desktop` (or under `$XDG_DATA_HOME`).
 
 For a source build, delete your local build. Also remove the following installed file. To repeat setup instead, keep the original `Setup` directory beside the executable and relaunch after removing this file.
 

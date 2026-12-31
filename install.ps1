@@ -3,9 +3,9 @@
     $arch = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     if ($env:OS -ne 'Windows_NT' -or $arch -ne 'AMD64') { throw 'Ink requires Windows x64. On macOS/Linux use the shell installer.' }
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    $base = 'https://github.com/anshull-saxena/ink/releases/download/v0.1.4'
+    $base = 'https://github.com/anshull-saxena/ink/releases/download/v0.1.5'
     $parent = Join-Path $env:LOCALAPPDATA 'Programs\Cleanseal'
-    $dest = Join-Path $parent 'Ink-0.1.4'
+    $dest = Join-Path $parent 'Ink-0.1.5'
     if (Test-Path -LiteralPath $dest) { Write-Host "Already installed: $dest"; return }
     $tmp = Join-Path $parent ([guid]::NewGuid().ToString())
     $app = Join-Path $tmp 'app'

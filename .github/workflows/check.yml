@@ -25,6 +25,8 @@ jobs:
           mac/build.sh && codesign --verify --strict dist/Ink.app
           swiftc -import-objc-header ink.h tests/FnTests.swift mac/FnGesture.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/fn-tests"
           "$RUNNER_TEMP/fn-tests"
+          swiftc -import-objc-header ink.h tests/KeysTests.swift mac/{Keys,FnGesture}.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/keys-tests"
+          "$RUNNER_TEMP/keys-tests"
           swiftc -import-objc-header ink.h mac/{Button,Corner,Target}.swift tests/CopyTests.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/overlay"
           "$RUNNER_TEMP/overlay"
           swiftc -import-objc-header ink.h mac/{Welcome,Setup}.swift tests/WelcomeTests.swift target/release/libink_dictation.a -o "$RUNNER_TEMP/welcome"

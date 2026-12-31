@@ -6,7 +6,7 @@
 <key>CFBundleDisplayName</key><string>Ink by Cleanseal</string>
 <key>CFBundleName</key><string>Ink</string>
 <key>CFBundleVersion</key><string>5</string>
-<key>CFBundleShortVersionString</key><string>0.1.4</string>
+<key>CFBundleShortVersionString</key><string>0.1.5</string>
 <key>CFBundleExecutable</key><string>Ink</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>LSUIElement</key><true/>

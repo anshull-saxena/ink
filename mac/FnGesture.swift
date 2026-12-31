@@ -1,6 +1,6 @@
 import Foundation
 
-// Use event timestamps, not callback arrival times: starting CoreAudio can delay delivery.
+// Times are uptime in nanoseconds, read on the thread of the event tap, which nothing else holds up.
 struct FnGesture {
   private var pressed: UInt64?
   private var tap: UInt64?
@@ -22,7 +22,7 @@ struct FnGesture {
     guard let start = pressed else { return nil }
     pressed = nil
     guard !chord else { return nil }
-    if time >= start && time - start <= 275_000_000 {
+    if time >= start && time - start <= 350_000_000 {
       tap = time
       return INK_SHORT_TAP
     }

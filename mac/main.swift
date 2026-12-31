@@ -4,7 +4,8 @@ import Cocoa
 final class Ink: NSObject, NSApplicationDelegate {
   let keys = Keys()
   private var status: NSStatusItem?
-  private var guiding = false
+  private var guiding = false { didSet { watch() } }
+  private func watch() { keys.update(paused: guiding, busy: speech != nil || target != nil) }
   private func installMenu() {
     let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     status = item
@@ -35,8 +36,8 @@ final class Ink: NSObject, NSApplicationDelegate {
     contentRect: NSRect(x: 0, y: 0, width: 10, height: 60),
     styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
   let button = InkButton(frame: NSRect(x: 0, y: 0, width: 10, height: 60))
-  private var speech: Speech?
-  private var target: Destination?
+  private var speech: Speech? { didSet { watch() } }
+  private var target: Destination? { didSet { watch() } }
   private var generation = 0
   func applicationDidFinishLaunching(_ note: Notification) {
     // Only one process may own the Globe action and the microphone shortcut.
@@ -90,12 +91,7 @@ final class Ink: NSObject, NSApplicationDelegate {
     panel.contentView = button
     button.watchCorner()
     button.show(.ready)
-    keys.handle = { [weak self] input in
-      guard let self, !guiding else { return false }
-      if input == INK_ESCAPE && speech == nil && target == nil { return false }
-      DispatchQueue.main.async { self.event(input) }
-      return true
-    }
+    keys.handle = { [weak self] input in DispatchQueue.main.async { self?.event(input) } }
     NSWorkspace.shared.notificationCenter.addObserver(
       self, selector: #selector(refreshAccess),
       name: NSWorkspace.didActivateApplicationNotification, object: nil)

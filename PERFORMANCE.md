@@ -27,6 +27,37 @@ cargo build --release --locked --offline --example probe
 
 Use `hi.tzf hi` for Hindi. GNU time uses `-v` instead of `-l`. The probe prints the transcript to stdout; use non-sensitive material.
 
+## Decoder on a quiet Mac • 100 runs
+
+31 December 2026, Ink 0.1.4, Apple M5 Pro on mains power, four threads. Twenty clips of 2.4 to 6.3 seconds: ten made-up sentences, each read by the macOS voices Samantha (US English) and Rishi (Indian English). Five sessions per clip with the [Rust probe](examples/probe.rs).
+
+| | Quiet Mac | Same Mac, busy |
+| --- | ---: | ---: |
+| Finish after the last audio, median | **53 ms** | 145 ms |
+| 95 of 100 runs within | 74 ms | 199 ms |
+| Slowest run | **78 ms** | 332 ms |
+| Speed, median | **25.9×** | 10.1× |
+
+For the quiet run we paused a virtual machine, a local model server and two other speech benchmarks. macOS’s own background work kept running. The busy run had all of them going. Finish time excludes the microphone, focus checks and the paste. In the busy run’s transcripts, 5 of 20 clips had a wrong or added word, such as “launch” for “lunch”. That is too few clips, and synthetic voices, for an accuracy score.
+
+## Size next to other apps
+
+31 December 2026, Apple Silicon builds, 1 MB = 1,000,000 bytes.
+
+| App | Download | On disk | Speech model in the download? |
+| --- | ---: | ---: | --- |
+| Handy 0.10.3 | 15.4 MB | not measured | No |
+| VoiceInk 2.31 | 44.0 MB | not measured | No |
+| **Ink 0.1.4** | **67.3 MB** | **86.4 MB** | Yes, English and Hindi |
+| Wispr Flow 1.6.1959 | 335.0 MB | 653.1 MB | No, it uses the cloud |
+| OpenWhispr 1.12.8 | 376.2 MB | not measured | No |
+
+Downloads are the sizes their servers report. Disk space is `du` on one Mac, without settings or caches. Ink’s download is `Ink-macOS.zip` plus `Ink-Setup.zip`.
+
+**Wispr Flow’s 700 ms** in the README chart is [its own stated limit](https://wisprflow.ai/post/technical-challenges) for speech recognition, AI formatting and the network together. A [case study by its host](https://www.baseten.co/resources/customers/wispr-flow/) calls it the 99th percentile. We have not timed Wispr Flow. Ink skips the network and the AI formatting, so the two do different amounts of work.
+
+Redraw the charts with `uv run --with fonttools Scripts/readme-art.py` and a folder holding [Funnel Display](https://fonts.google.com/specimen/Funnel+Display) and [DM Mono](https://fonts.google.com/specimen/DM+Mono).
+
 ## Linux • shortcut to text
 
 Debian 12 ARM64 under virtualization on the Mac. Xvfb, PulseAudio monitor, Ink and a separate GTK entry in a container capped at **512 MiB**. The host kernel and VM are outside that limit. After a warm-up, `xdotool` held Ctrl+Super, `paplay` fed the English sample through the monitor, and the harness waited 230 ms after playback before releasing. Timings run from immediately before issuing release to the GTK entry’s `changed` event. That 230 ms of trailing silence is **not** included.
