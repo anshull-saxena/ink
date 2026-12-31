@@ -1,7 +1,7 @@
 #!/bin/sh
 # Install today's pinned release per user. Never run this script as root.
 set -eu
-base=https://github.com/anshull-saxena/ink/releases/download/v0.1.5
+base=https://github.com/anshull-saxena/ink/releases/download/v0.1.6
 fail() { printf 'Ink: %s\n' "$*" >&2; exit 1; }
 os=$(uname -s); cpu=$(uname -m)
 case "$os:$cpu" in
@@ -26,7 +26,7 @@ case "$os:$cpu" in
   *) fail "Unsupported system: $os $cpu. On Windows use the PowerShell command." ;;
 esac
 mkdir -p "$parent"
-dest="$parent/Ink-0.1.5"
+dest="$parent/Ink-0.1.6"
 launch() {
   # An older copy that is still running would keep the shortcut, and the new one would close itself.
   if [ "$os" = Darwin ]; then name=Ink; else name=ink; fi

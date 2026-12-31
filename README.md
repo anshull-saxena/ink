@@ -15,16 +15,16 @@ Copy one command into your terminal. It detects your CPU, verifies the downloads
 **macOS** (Apple Silicon or Intel) **or Linux** (X11, x86-64 or ARM64) · Terminal
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.5/install.sh | sh
+curl -fsSL https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.6/install.sh | sh
 ```
 
 **Windows 10 or 11** (x64) · PowerShell
 
 ```powershell
-irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.5/install.ps1 | iex
+irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.6/install.ps1 | iex
 ```
 
-[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.5) · [Build from source](INSTALL.md)
+[Review shell installer](install.sh) · [Review PowerShell installer](install.ps1) · [Download manually](https://github.com/anshull-saxena/ink/releases/tag/v0.1.6) · [Build from source](INSTALL.md)
 
 **Developer preview.** The binaries are not publisher-signed or notarized. Linux requires an Xorg session and PulseAudio or PipeWire-Pulse. On Debian/Ubuntu the installer may ask for permission to install missing libraries. The full speech-to-editor test used Linux X11; Mac and Windows still need hands-on hardware testing.
 
