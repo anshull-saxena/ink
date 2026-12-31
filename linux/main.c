@@ -37,7 +37,7 @@ static bool setup(void) {
     gtk_window_set_title(GTK_WINDOW(dialog), "Ink by Cleanseal");
     gtk_message_dialog_format_secondary_text(
         GTK_MESSAGE_DIALOG(dialog), "Choose once. Ink works offline and can’t "
-                                    "switch languages mid-sentence.");
+                                    "switch languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur open-source model for switching between English and Hindi in one sentence, with Romanized output. Offline CPU targets: up to 15 MiB on disk and under 300 ms to partial text (p95).");
     gtk_dialog_add_buttons(GTK_DIALOG(dialog), "English", 0, "हिन्दी (Hindi)", 1,
                            NULL);
     choice = gtk_dialog_run(GTK_DIALOG(dialog));

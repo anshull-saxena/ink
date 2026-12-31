@@ -59,7 +59,7 @@ static bool setup(void) {
         .pszWindowTitle = L"Ink by Cleanseal",
         .pszMainInstruction = L"Which language will you dictate in?",
         .pszContent = L"Choose once. Ink works offline and can’t switch "
-                      L"languages mid-sentence.",
+                      L"languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur open-source model for switching between English and Hindi in one sentence, with Romanized output. Offline CPU targets: up to 15 MiB on disk and under 300 ms to partial text (p95).",
         .cButtons = 2,
         .pButtons = languages,
         .nDefaultButton = 101};

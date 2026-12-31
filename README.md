@@ -24,6 +24,23 @@ irm https://raw.githubusercontent.com/anshull-saxena/ink/v0.1.0/install.ps1 | ie
 
 **Developer preview.** The binaries are not publisher-signed or notarized. Linux requires an Xorg session and PulseAudio or PipeWire-Pulse. On Debian/Ubuntu the installer may ask for permission to install missing libraries. The full speech-to-editor test used Linux X11; Mac and Windows still need hands-on hardware testing.
 
+## Coming soon: Hinglish in one sentence
+
+> “Kal ki meeting reschedule kar do. I’ll send the updated deck.”
+
+That’s the kind of sentence we’re building **`hinglish-tiny-tdt`** for. Our upcoming open-source model is designed to follow English and Hindi switches in either direction, write both in Latin script, and use pauses, pitch changes and context to place punctuation and paragraph breaks. No language toggle, cloud call or separate rewriting pass.
+
+**Design targets, not measured results:**
+
+| What matters | Release target |
+| --- | --- |
+| Complete offline bundle | ≤15 MiB, including the tokenizer and speech detector |
+| Streaming response | p95 under 300 ms from an audio chunk to partial text, not final paste |
+| CPU throughput | Over 12.5× real time on one M5 Pro thread (RTF <0.08); stretch goal over 20× |
+| Peak memory | Under 250 MB RSS during ten minutes of continuous speech |
+
+For teams handling private conversations, the goal is local processing on ordinary CPUs without uploading audio or relying on a paid API. [Design and planned validation](docs/hinglish.md). **Ink today uses TinyASR in one language at a time.** The example illustrates intended behavior, not model output.
+
 ## First dictation
 
 Choose **English or Hindi** once, allow microphone access and click into a text field. On Mac, enable Ink under **Privacy & Security → Accessibility**. Hold Fn or hover just above the Dock at bottom right. Drag the mic to choose a corner. It hides when idle. [First run and removal](docs/setup.md) · [Privacy](docs/privacy-and-safety.md)

@@ -25,7 +25,7 @@ enum Setup {
       let alert = NSAlert()
       alert.messageText = "Which language will you dictate in?"
       alert.informativeText =
-        "Choose one language for Ink. It stays on this Mac and works offline. Ink can’t switch languages mid-sentence."
+        "Choose one language for Ink. It stays on this Mac and works offline. Ink can’t switch languages mid-sentence.\n\nComing soon: hinglish-tiny-tdt\nOur open-source model for switching between English and Hindi in one sentence, with Romanized output. Offline CPU targets: up to 15 MiB on disk and under 300 ms to partial text (p95)."
       let select = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 290, height: 32))
       select.addItems(withTitles: packs.map { $0.1 })
       alert.accessoryView = select
